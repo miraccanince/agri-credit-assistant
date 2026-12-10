@@ -1,0 +1,48 @@
+# Coding-assistant files stay local (never in the public repository)
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.claude/
+.cursor/
+.cursorrules
+.github/copilot-instructions.md
+.aider*
+.codex/
+
+# Private planning notes
+docs/brief.md
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+*.local.*
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Generated data and run outputs (reproducible from scripts)
+data/generated/
+results/
+*.sqlite
+*.db
+
+# Local services
+langfuse-data/
+docker-volumes/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
