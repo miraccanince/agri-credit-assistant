@@ -1,5 +1,6 @@
 # Coding-assistant files stay local (never in the public repository)
-CLAUDE.md
+# TEMPORARY: CLAUDE.md and docs/brief.md are tracked only for the move to the personal laptop; restore both lines after cloning there.
+# CLAUDE.md
 CLAUDE.local.md
 AGENTS.md
 .claude/
@@ -10,7 +11,7 @@ AGENTS.md
 .codex/
 
 # Private planning notes
-docs/brief.md
+# docs/brief.md
 
 # Secrets and local settings
 .env
