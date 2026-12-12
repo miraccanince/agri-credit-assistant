@@ -19,3 +19,16 @@ uv run --locked ruff format --check
 ```
 
 Tests marked `ollama` need a real local model and are deselected by default. Run them with `uv run --locked pytest -m ollama`.
+
+## Commit message hook
+
+The `commit-msg` hook rejects `Co-Authored-By` trailers (the repository has a single author), lines starting with "Generated with", and names from a local deny list.
+
+```sh
+git config core.hooksPath .githooks
+cp .githooks/deny-names.example.txt .githooks/deny-names.local.txt
+```
+
+Edit `.githooks/deny-names.local.txt`: one name per line, case-insensitive. The file is git-ignored. Without it the hook prints a warning and checks only trailers and "Generated with" lines.
+
+The hook checks every line of the message file, comments included, because git keeps them when the message comes from `-m` or `-F`. With `git commit -v` the diff below the scissors line is checked too.

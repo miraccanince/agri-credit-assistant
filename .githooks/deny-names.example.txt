@@ -1,0 +1,4 @@
+# Names a commit message must not contain, one per line, case-insensitive.
+# Copy this file to .githooks/deny-names.local.txt (git-ignored) and replace the placeholders.
+ExampleBot
+Sample Assistant
