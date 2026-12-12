@@ -6,6 +6,7 @@ authors = [{ name = "Mirac Can Ince" }]
 requires-python = ">=3.12"
 dependencies = [
     "openpyxl>=3.1.5",
+    "reportlab>=5.1.3",
 ]
 
 [build-system]
@@ -26,6 +27,7 @@ select = ["E", "F", "I", "B", "UP"]
 
 [dependency-groups]
 dev = [
+    "pdfplumber>=0.11.11",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
 ]
