@@ -58,3 +58,39 @@ MACHINERY_ITEMS = (
     "Sprayer",
     "Loader",
 )
+
+# Sanctions list background entries: disjoint from the owner names above, so only planted
+# near-matches resemble an applicant.
+SANCTIONS_FIRST_NAMES = (
+    "Arvid",
+    "Corin",
+    "Dragan",
+    "Edda",
+    "Falk",
+    "Greta",
+    "Ivo",
+    "Kasimir",
+    "Lenz",
+    "Marit",
+    "Oskar",
+    "Petra",
+    "Quirin",
+    "Sven",
+    "Ulla",
+    "Viktor",
+)
+SANCTIONS_SURNAMES = (
+    "Aldermann",
+    "Borowsky",
+    "Castellan",
+    "Drummond",
+    "Esterhaz",
+    "Falkner",
+    "Grauwald",
+    "Hollister",
+    "Iversen",
+    "Jaskow",
+    "Kettering",
+    "Lorimer",
+)
+COUNTRIES = ("Aldoria", "Brevania", "Castavia", "Dornland", "Esmeria", "Fallonia")

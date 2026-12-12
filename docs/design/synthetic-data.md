@@ -97,9 +97,9 @@ The boundary values (0.50 ha, exactly 1 %, total equal to maximum) appear at lea
 
 - `schema_version`, `seed`, `pack_id`, `farm_id`.
 - `facts`: the true farm facts before planting.
-- `stated`: every value written to a source, as it appears there, with its location (the example shows three). `key` names the value; `source` gives the file and the location: `page` and `table` with `row` and `column` for PDFs, `sheet` and `cell` for Excel, `table` and `key` (primary key values) for SQLite, `record` (`register_id`) and `field` for JSON, `row` (`entry_id`) and `column` for CSV. Shared files are named relative to the set folder.
+- `stated`: every value written to a source, as it appears there, with its location (the example shows three). `key` names the value; `source` gives the file and the location: `page` and `table` with `row` and `column` for PDFs, `sheet` and `cell` for Excel, `table`, `key` (primary key value) and `column` for SQLite, `record` (`register_id`) and `field` for JSON, `row` (`entry_id`) and `column` for CSV. From the shared files, only the applicant's own records are included: its bank rows, its register record and the sanctions rows that near-match its people. Shared files are named relative to the set folder.
 - `planted`: each planted change with `type`, `kind` (`finding` or `near_miss`), the compared `stated` keys, their `values`, the `difference` and the `tolerance`.
-- `kyc`: the farm's owners and directors, and the sanctions list rows that are near-matches of them or lack a birth date.
+- `kyc`: the farm's owners and directors, and the sanctions list rows that are near-matches of them (`matches` names the person; `birth_date` is null when the list has none). A row is listed for every farm with a person of that name.
 
 ```json
 {
@@ -116,7 +116,7 @@ The boundary values (0.50 ha, exactly 1 %, total equal to maximum) appear at lea
     "permit_max_animals": 200,
     "machinery": [{"item": "Tractor", "value_eur": 85000}],
     "balance_sheet": {"machinery_value_eur": 85000},
-    "loans": [{"id": "LN-0012", "principal_eur": 250000}],
+    "loans": [{"id": "LN-0012", "principal_eur": 250000, "start_date": "2019-03-01"}],
     "requested_amount_eur": 400000
   },
   "stated": [
@@ -124,8 +124,8 @@ The boundary values (0.50 ha, exactly 1 %, total equal to maximum) appear at lea
      "source": {"file": "application_form.pdf", "page": 1, "table": "summary", "row": 2, "column": "value"}},
     {"key": "parcel_list.total_hectares", "value": "52.30",
      "source": {"file": "parcel_list.xlsx", "sheet": "Parcels", "cell": "B5"}},
-    {"key": "bank.loan_ids", "value": ["LN-0012"],
-     "source": {"file": "bank_records.sqlite", "table": "loans", "key": ["LN-0012"]}}
+    {"key": "bank.loans.LN-0012.principal_eur", "value": 250000,
+     "source": {"file": "bank_records.sqlite", "table": "loans", "key": "LN-0012", "column": "principal_eur"}}
   ],
   "planted": [
     {"type": "hectares", "kind": "finding",
@@ -134,7 +134,8 @@ The boundary values (0.50 ha, exactly 1 %, total equal to maximum) appear at lea
   ],
   "kyc": {
     "people": ["Hana Verlin"],
-    "sanctions_rows": [{"entry_id": "SL-0014", "name": "Hanna Verlinn", "birth_date": null, "reason": "near_match"}]
+    "sanctions_rows": [{"entry_id": "SL-0014", "name": "Hanna Verlinn", "birth_date": null,
+                        "matches": "Hana Verlin", "reason": "near_match"}]
   }
 }
 ```
