@@ -55,17 +55,21 @@ def write_parcel_list(farm: Farm, folder: Path) -> list[dict]:
 
 def write_animal_register(farm: Farm, folder: Path) -> list[dict]:
     sheet, entries = _new_sheet(farm, "Animals", ANIMAL_REGISTER, ("Category", "Count"))
-    for row_number, category in enumerate(ANIMAL_CATEGORIES, start=FIRST_DATA_ROW):
+    for row, category in enumerate(ANIMAL_CATEGORIES, start=FIRST_DATA_ROW):
         sheet.append((category, farm.animals[category]))
-        entries.append(
-            _cell(
-                f"animal_register.{category}",
-                farm.animals[category],
-                ANIMAL_REGISTER,
-                "Animals",
-                f"B{row_number}",
+        for column, field, value in (
+            ("A", "category", category),
+            ("B", "count", farm.animals[category]),
+        ):
+            entries.append(
+                _cell(
+                    f"animal_register.{category}.{field}",
+                    value,
+                    ANIMAL_REGISTER,
+                    "Animals",
+                    f"{column}{row}",
+                )
             )
-        )
     total_row = FIRST_DATA_ROW + len(ANIMAL_CATEGORIES)
     sheet.append(("Total", farm.total_animals))
     entries.append(
