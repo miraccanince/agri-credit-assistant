@@ -19,7 +19,8 @@ Goal: a working, protected repository with CI, tests and guard rails, ready for 
 
 Exit criteria:
 
-- `uv sync --locked`, tests and lint pass on a fresh clone.
+- `uv sync --locked`, tests and lint pass on a fresh clone, and the smoke test runs.
+- Tests that need a real local model are excluded by default, locally and in CI.
 - CI runs lint and tests on every pull request and on every push to `main`; a stale lock fails it.
 - `main` only changes through a pull request with passing CI.
 - A `commit-msg` hook rejects attribution trailers and names from a local deny list, with tests.
