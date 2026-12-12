@@ -49,6 +49,7 @@ class BalanceSheet:
 class Loan:
     id: str
     principal_eur: int
+    start_date: str
 
 
 @dataclass(frozen=True)
@@ -100,7 +101,11 @@ def generate_farm(seed: int, pack_number: int) -> Farm:
             register_id=f"CR-{pack_number:04d}",
         ),
         owners=tuple(
-            Person(name=f"{first} {surname}", birth_date=_birth_date(rng), role=role)
+            Person(
+                name=f"{first} {surname}",
+                birth_date=random_date(rng, date(1950, 1, 1), date(1995, 12, 31)),
+                role=role,
+            )
             for first, role in zip(
                 rng.sample(names.FIRST_NAMES, owner_count),
                 ("owner", "director")[:owner_count],
@@ -123,6 +128,7 @@ def generate_farm(seed: int, pack_number: int) -> Farm:
             Loan(
                 id=f"LN-{pack_number:02d}{number:02d}",
                 principal_eur=rng.randrange(20_000, 600_000, 1_000),
+                start_date=random_date(rng, date(2010, 1, 1), date(2025, 12, 31)),
             )
             for number in range(1, rng.randint(1, 3) + 1)
         ),
@@ -139,6 +145,6 @@ def _machinery(rng: random.Random) -> tuple[MachineryItem, ...]:
     )
 
 
-def _birth_date(rng: random.Random) -> str:
-    first, last = date(1950, 1, 1).toordinal(), date(1995, 12, 31).toordinal()
-    return date.fromordinal(rng.randint(first, last)).isoformat()
+def random_date(rng: random.Random, first: date, last: date) -> str:
+    """A fixed calendar date from the seed, as an ISO string."""
+    return date.fromordinal(rng.randint(first.toordinal(), last.toordinal())).isoformat()
