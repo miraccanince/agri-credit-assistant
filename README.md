@@ -1,6 +1,7 @@
 # agri-credit-assistant
 
 Plan: [docs/roadmap.md](docs/roadmap.md).
+Design: [synthetic data](docs/design/synthetic-data.md).
 
 ## Setup
 
