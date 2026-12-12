@@ -51,14 +51,17 @@ def test_name_inside_a_longer_word_passes(tmp_path, deny_list):
     assert check(tmp_path, "Rename ExampleBots table.\n", deny_list) == 0
 
 
-def test_comments_and_text_below_scissors_are_ignored(tmp_path, deny_list):
-    message = (
-        "Add tests.\n"
-        "# ExampleBot in a comment\n"
-        "# ------------------------ >8 ------------------------\n"
-        "+Co-Authored-By: ExampleBot\n"
-    )
-    assert check(tmp_path, message, deny_list) == 0
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Add tests.\n\n# Generated with ExampleBot\n",
+        "Add tests.\n# ------------------------ >8 ------------------------\nCo-Authored-By: A\n",
+        "Add tests.\n# reviewed by ExampleBot\n",
+    ],
+)
+def test_comment_and_scissors_lines_are_checked(tmp_path, deny_list, message):
+    # With -m or -F, git's default cleanup keeps these lines in the commit.
+    assert check(tmp_path, message, deny_list) == 1
 
 
 def test_missing_deny_list_warns_and_still_rejects_trailers(tmp_path, capsys):

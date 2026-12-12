@@ -1,6 +1,9 @@
 """Reject commit messages with attribution trailers, "Generated with" lines or denied names.
 
 Usage: check_commit_msg.py <commit-message-file> [<deny-list-file>]
+
+Every line is checked, comments and text below a scissors line included: the hook cannot
+know the cleanup mode, and with -m or -F git keeps those lines in the commit.
 """
 
 import re
@@ -8,21 +11,8 @@ import sys
 from pathlib import Path
 
 DEFAULT_DENY_LIST = Path(__file__).resolve().parent.parent / ".githooks" / "deny-names.local.txt"
-SCISSORS = "# ------------------------ >8 ------------------------"
-
 CO_AUTHOR = re.compile(r"^\s*co-authored-by\s*:", re.IGNORECASE)
 GENERATED_WITH = re.compile(r"^\W*generated with\b", re.IGNORECASE)
-
-
-def message_lines(text: str) -> list[str]:
-    """Lines git keeps in the final message: no comments, nothing below the scissors line."""
-    lines = []
-    for line in text.splitlines():
-        if line.startswith(SCISSORS):
-            break
-        if not line.startswith("#"):
-            lines.append(line)
-    return lines
 
 
 def read_deny_list(path: Path) -> list[str]:
@@ -42,7 +32,7 @@ def name_pattern(name: str) -> re.Pattern[str]:
 def find_violations(text: str, names: list[str]) -> list[str]:
     violations = []
     patterns = [(name, name_pattern(name)) for name in names]
-    for number, line in enumerate(message_lines(text), start=1):
+    for number, line in enumerate(text.splitlines(), start=1):
         if CO_AUTHOR.search(line):
             violations.append(f"line {number}: Co-Authored-By trailer (single-author repository)")
         if GENERATED_WITH.search(line):
