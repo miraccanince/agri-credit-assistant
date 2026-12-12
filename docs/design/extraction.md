@@ -57,6 +57,7 @@ Extraction returns a list of records per document, without interpretation:
   - ids and names: strings.
 - Totals are extracted as written, never recomputed.
 - Extraction follows the layout (headers, data rows until the Total row, tables by heading text), not fixed cells or table indexes.
+- A PDF table that continues on a later page keeps one row numbering: `row` counts data rows across pages, and `page` is the page the cell is on.
 
 ## SQLite schema
 
