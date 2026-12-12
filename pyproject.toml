@@ -16,7 +16,7 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["scripts"]
-addopts = ["--strict-markers", "-m", "not ollama"]
+addopts = ["--strict-markers", "--import-mode=importlib", "-m", "not ollama"]
 markers = ["ollama: needs a real local model through Ollama; deselected unless selected with -m ollama"]
 
 [tool.ruff]
