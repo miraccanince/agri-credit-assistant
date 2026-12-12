@@ -1,0 +1,3 @@
+#!/bin/sh
+# Rejects attribution trailers, "Generated with" lines and denied names. See README.
+exec uv run --locked --quiet python scripts/check_commit_msg.py "$1"
