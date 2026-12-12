@@ -11,6 +11,14 @@ Requires [uv](https://docs.astral.sh/uv/). uv installs the Python version pinned
 uv sync --locked
 ```
 
+## Synthetic data
+
+```sh
+uv run --locked python scripts/generate_packs.py --seed 42 --out data/generated
+```
+
+Writes the 20-pack evaluation set to `data/generated/seed-42/` (git-ignored). `--seed` defaults to 42 and `--out` to `data/generated`. The same seed always gives byte-identical files. Contents and ground truth: [synthetic data design](docs/design/synthetic-data.md).
+
 ## Tests and lint
 
 ```sh

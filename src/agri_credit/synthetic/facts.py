@@ -124,15 +124,16 @@ def generate_farm(seed: int, pack_number: int) -> Farm:
         permit_max_animals=sum(animals.values()) + rng.randint(0, 40),
         machinery=machinery,
         balance_sheet=BalanceSheet(machinery_value_eur=sum(m.value_eur for m in machinery)),
-        loans=tuple(
-            Loan(
-                id=f"LN-{pack_number:02d}{number:02d}",
-                principal_eur=rng.randrange(20_000, 600_000, 1_000),
-                start_date=random_date(rng, date(2010, 1, 1), date(2025, 12, 31)),
-            )
-            for number in range(1, rng.randint(1, 3) + 1)
-        ),
+        loans=tuple(new_loan(rng, pack_number, n) for n in range(1, rng.randint(1, 3) + 1)),
         requested_amount_eur=rng.randrange(50_000, 1_000_000, 5_000),
+    )
+
+
+def new_loan(rng: random.Random, pack_number: int, number: int) -> Loan:
+    return Loan(
+        id=f"LN-{pack_number:02d}{number:02d}",
+        principal_eur=rng.randrange(20_000, 600_000, 1_000),
+        start_date=random_date(rng, date(2010, 1, 1), date(2025, 12, 31)),
     )
 
 
