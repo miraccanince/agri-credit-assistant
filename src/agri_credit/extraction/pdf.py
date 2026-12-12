@@ -1,0 +1,164 @@
+"""The four pack PDFs: records with page, table, row and column, found by layout.
+
+Tables are found by the heading line above them, not by index; a table that runs onto the next
+page is followed there. Label tables (a label and a value per row) give one record per known
+label; row tables give one record per known column and row, until a Total row.
+Unknown labels and columns are ignored. Values are taken as written.
+"""
+
+import re
+from pathlib import Path
+
+import pdfplumber
+
+from agri_credit.extraction import record
+
+APPLICATION_FORM = "application_form.pdf"
+PERMIT = "permit.pdf"
+MACHINERY_LIST = "machinery_list.pdf"
+BALANCE_SHEET = "balance_sheet.pdf"
+
+HEADINGS = {
+    "Applicant": "applicant",
+    "Application": "summary",
+    "Declared existing loans": "declared_loans",
+    "Permitted animals": "permit",
+    "Machinery": "machinery",
+    "Assets": "assets",
+}
+TABLES_OF = {
+    APPLICATION_FORM: ("applicant", "summary", "declared_loans"),
+    PERMIT: ("applicant", "permit"),
+    MACHINERY_LIST: ("applicant", "machinery"),
+    BALANCE_SHEET: ("applicant", "assets"),
+}
+COLUMN_IDS = {
+    "Value": "value",
+    "Value (EUR)": "value_eur",
+    "Loan id": "loan_id",
+    "Principal (EUR)": "principal_eur",
+    "Item": "item",
+}
+LABEL_TABLES = {
+    "applicant": {"Farm id": "farm_id", "Business": "business_name", "Register id": "register_id"},
+    "summary": {
+        "Requested amount (EUR)": "requested_amount_eur",
+        "Stated hectares": "stated_hectares",
+        "Stated animals": "stated_animals",
+    },
+    "permit": {"Maximum animals": "max_animals"},
+    "assets": {"Machinery": "machinery_value_eur"},
+}
+ROW_TABLES = {
+    "declared_loans": {"Loan id": "loan.id", "Principal (EUR)": "loan.principal_eur"},
+    "machinery": {"Item": "machinery.item", "Value (EUR)": "machinery.value_eur"},
+}
+TOTALS = {"machinery": ("Value (EUR)", "total_eur")}
+TOTAL_LABEL = "Total"
+INTEGER_FIELDS = {
+    "requested_amount_eur",
+    "stated_animals",
+    "max_animals",
+    "machinery_value_eur",
+    "loan.principal_eur",
+    "machinery.value_eur",
+    "total_eur",
+}
+
+
+def extract_pdf(folder: Path) -> list[dict]:
+    """The four PDF documents of one pack, in file order."""
+    return [r for name in TABLES_OF for r in extract_document(folder / name)]
+
+
+def extract_document(path: Path) -> list[dict]:
+    found = _tables_by_heading(path)
+    missing = [name for name in TABLES_OF[path.name] if name not in found]
+    if missing:
+        raise ValueError(f"{path.name}: missing tables {missing}")
+    records = []
+    for name in TABLES_OF[path.name]:
+        read = _label_table if name in LABEL_TABLES else _row_table
+        records += read(path.name, name, found[name])
+    return records
+
+
+def _tables_by_heading(path: Path) -> dict[str, list[tuple[int, list]]]:
+    """Each known table as (page, cells) rows, header first.
+
+    The heading is the nearest text line above a table. A table with no text above it continues
+    the previous table onto a new page; a repeated header row there is skipped.
+    """
+    found = {}
+    current = None  # name of the last table read, None when it was not a known table
+    with pdfplumber.open(path) as pdf:
+        for page in pdf.pages:
+            tables = sorted(page.find_tables(), key=lambda table: table.bbox[1])
+            lines = [
+                line
+                for line in page.extract_text_lines()
+                if not any(_inside(line, table.bbox) for table in tables)
+            ]
+            for table in tables:
+                rows = [(page.page_number, cells) for cells in table.extract()]
+                above = [line for line in lines if line["bottom"] <= table.bbox[1]]
+                if not above:
+                    if current is not None:
+                        header = found[current][0][1]
+                        found[current] += rows[1:] if rows[0][1] == header else rows
+                    continue
+                heading = max(above, key=lambda line: line["bottom"])["text"]
+                current = HEADINGS.get(heading)
+                if current in found:
+                    current = None  # only the first table with a heading is read
+                elif current is not None:
+                    found[current] = rows
+    return found
+
+
+def _inside(line: dict, bbox: tuple) -> bool:
+    x0, top, x1, bottom = bbox
+    return line["x0"] >= x0 and line["x1"] <= x1 and line["top"] >= top and line["bottom"] <= bottom
+
+
+def _label_table(file: str, name: str, rows: list[tuple[int, list]]) -> list[dict]:
+    (_, header), *data = rows
+    if len(header) < 2 or header[1] not in COLUMN_IDS:
+        raise ValueError(f"{file}: table {name} has no known value column")
+    column = COLUMN_IDS[header[1]]
+    labels = LABEL_TABLES[name]
+    return [
+        _record(labels[cells[0]], cells[1], file, page, name, number, column)
+        for number, (page, cells) in enumerate(data, start=1)
+        if cells[0] in labels
+    ]
+
+
+def _row_table(file: str, name: str, rows: list[tuple[int, list]]) -> list[dict]:
+    """Rows are numbered across pages; each record keeps the page its cell is on."""
+    (_, header), *data = rows
+    columns = ROW_TABLES[name]
+    index_of = {cell: i for i, cell in enumerate(header) if cell in columns}
+    missing = set(columns) - set(index_of)
+    if missing:
+        raise ValueError(f"{file}: table {name} missing columns {sorted(missing)}")
+    records = []
+    for number, (page, cells) in enumerate(data, start=1):
+        total = name in TOTALS and cells[0] == TOTAL_LABEL
+        for header_text, field in [TOTALS[name]] if total else columns.items():
+            cell = cells[index_of[header_text]]
+            records.append(_record(field, cell, file, page, name, number, COLUMN_IDS[header_text]))
+        if total:
+            break
+    return records
+
+
+def _record(field, text, file, page, table, row, column) -> dict:
+    return record(field, _value(field, text), file, page=page, table=table, row=row, column=column)
+
+
+def _value(field: str, text):
+    """Integers for money and counts when written as digits; otherwise the text as written."""
+    if field in INTEGER_FIELDS and text is not None and re.fullmatch(r"-?\d+", text):
+        return int(text)
+    return text
