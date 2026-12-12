@@ -32,3 +32,9 @@ cp .githooks/deny-names.example.txt .githooks/deny-names.local.txt
 Edit `.githooks/deny-names.local.txt`: one name per line, case-insensitive. The file is git-ignored. Without it the hook prints a warning and checks only trailers and "Generated with" lines.
 
 The hook checks every line of the message file, comments included, because git keeps them when the message comes from `-m` or `-F`. With `git commit -v` the diff below the scissors line is checked too.
+
+## Contributing
+
+- `main` is protected: changes go through a pull request, the `lint-and-test` CI job must pass on a branch that is up to date with `main`, and the rules apply to admins too. Force-pushes and deletion are blocked.
+- One branch per issue, from the latest `main`: `<type>/<issue-number>-<short-name>`, with type `feature`, `fix`, `chore`, `docs` or `experiment`.
+- Install the [commit message hook](#commit-message-hook) before the first commit.
