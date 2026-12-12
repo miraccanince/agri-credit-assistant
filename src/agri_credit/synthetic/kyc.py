@@ -38,7 +38,7 @@ def write_company_register(farms: list[Farm], folder: Path) -> dict[str, list[di
 
     entries: dict[str, list[dict]] = {}
     for record in records:
-        fields = [("farm_id", record["farm_id"]), ("name", record["name"])]
+        fields = [(field, record[field]) for field in ("register_id", "farm_id", "name")]
         for index, person in enumerate(record["people"]):
             fields += [(f"people.{index}.{field}", value) for field, value in person.items()]
         entries[record["farm_id"]] = [
@@ -54,12 +54,15 @@ def write_company_register(farms: list[Farm], folder: Path) -> dict[str, list[di
     return entries
 
 
-def write_sanctions_list(seed: int, farms: list[Farm], folder: Path) -> dict[str, list[dict]]:
+def write_sanctions_list(
+    seed: int, farms: list[Farm], folder: Path
+) -> tuple[dict[str, list[dict]], dict[str, list[dict]]]:
     """Write fictional entries plus near-matches of some applicants' people.
 
-    Returns each farm's near-match rows (for `kyc.sanctions_rows`) by farm id. A row belongs to
-    every farm with a person of the matched name, since names can repeat across farms. At least
-    one near-match has no birth date.
+    Returns two dicts by farm id: the `stated` entries of the farm's near-match rows (every written
+    value, as written) and the rows themselves for `kyc.sanctions_rows`. A row belongs to every
+    farm with a person of the matched name, since names can repeat across farms. At least one
+    near-match has no birth date.
     """
     rng = random.Random(f"{seed}-sanctions")
     rows = [
@@ -86,6 +89,7 @@ def write_sanctions_list(seed: int, farms: list[Farm], folder: Path) -> dict[str
     for farm in farms:
         for person in farm.owners:
             farms_by_person.setdefault(person.name, []).append(farm.farm_id)
+    entries: dict[str, list[dict]] = {farm.farm_id: [] for farm in farms}
     sanctions: dict[str, list[dict]] = {farm.farm_id: [] for farm in farms}
     path = folder / SANCTIONS_LIST
     with path.open("w", encoding="utf-8", newline="") as file:
@@ -93,8 +97,19 @@ def write_sanctions_list(seed: int, farms: list[Farm], folder: Path) -> dict[str
         writer.writerow(SANCTIONS_COLUMNS)
         for number, (name, birth_date, country, matches) in enumerate(rows, start=1):
             entry_id = f"SL-{number:04d}"
-            writer.writerow((entry_id, name, birth_date, country))
+            written = (entry_id, name, birth_date, country)
+            writer.writerow(written)
             for farm_id in farms_by_person.get(matches, []):
+                entries[farm_id] += [
+                    stated(
+                        f"sanctions.{entry_id}.{column}",
+                        value,
+                        SANCTIONS_LIST,
+                        row=entry_id,
+                        column=column,
+                    )
+                    for column, value in zip(SANCTIONS_COLUMNS, written, strict=True)
+                ]
                 sanctions[farm_id].append(
                     {
                         "entry_id": entry_id,
@@ -104,7 +119,7 @@ def write_sanctions_list(seed: int, farms: list[Farm], folder: Path) -> dict[str
                         "reason": "near_match",
                     }
                 )
-    return sanctions
+    return entries, sanctions
 
 
 def near_match(name: str, rng: random.Random) -> str:

@@ -97,7 +97,7 @@ The boundary values (0.50 ha, exactly 1 %, total equal to maximum) appear at lea
 
 - `schema_version`, `seed`, `pack_id`, `farm_id`.
 - `facts`: the true farm facts before planting.
-- `stated`: every value written to a source, as it appears there, with its location (the example shows three). `key` names the value; `source` gives the file and the location: `page` and `table` with `row` and `column` for PDFs, `sheet` and `cell` for Excel, `table`, `key` (primary key value) and `column` for SQLite, `record` (`register_id`) and `field` for JSON, `row` (`entry_id`) and `column` for CSV. Shared files are named relative to the set folder.
+- `stated`: every value written to a source, as it appears there, with its location (the example shows three). `key` names the value; `source` gives the file and the location: `page` and `table` with `row` and `column` for PDFs, `sheet` and `cell` for Excel, `table`, `key` (primary key value) and `column` for SQLite, `record` (`register_id`) and `field` for JSON, `row` (`entry_id`) and `column` for CSV. From the shared files, only the applicant's own records are included: its bank rows, its register record and the sanctions rows that near-match its people. Shared files are named relative to the set folder.
 - `planted`: each planted change with `type`, `kind` (`finding` or `near_miss`), the compared `stated` keys, their `values`, the `difference` and the `tolerance`.
 - `kyc`: the farm's owners and directors, and the sanctions list rows that are near-matches of them (`matches` names the person; `birth_date` is null when the list has none). A row is listed for every farm with a person of that name.
 
