@@ -24,6 +24,11 @@ def ground_truth(farm: Farm, seed: int, pack_number: int) -> dict:
     }
 
 
+def stated(key: str, value, file: str, **location) -> dict:
+    """One `stated` entry: a value as written to a source file, and where it is."""
+    return {"key": key, "value": value, "source": {"file": file, **location}}
+
+
 def write_ground_truth(data: dict, path: Path) -> None:
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
