@@ -19,6 +19,14 @@ uv run --locked python scripts/generate_packs.py --seed 42 --out data/generated
 
 Writes the 20-pack evaluation set to `data/generated/seed-42/` (git-ignored). `--seed` defaults to 42 and `--out` to `data/generated`. The same seed always gives byte-identical files. Contents and ground truth: [synthetic data design](docs/design/synthetic-data.md).
 
+## Ingestion (step 1)
+
+```sh
+uv run --locked python scripts/ingest_packs.py --set data/generated/seed-42 --db results/packs.sqlite
+```
+
+Extracts the PDF and Excel documents of every pack, validates the values and writes them with their sources to a new SQLite file. `--db` must not exist yet. Rejected values and packs are stored in the `rejections` table, not dropped. Ground truth and shared files are not read. Tables: [extraction, ingestion and scoring](docs/design/extraction.md#sqlite-schema).
+
 ## Tests and lint
 
 ```sh
