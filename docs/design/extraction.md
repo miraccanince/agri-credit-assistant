@@ -39,7 +39,7 @@ Only evaluation reads the ground truth. Steps 1 and 2 must give the same output 
 
 - **Farm identity** is the `farm_id` (and `register_id`) in the application form's applicant table. It is never taken from a folder name or the truth file.
 - Ingestion checks that every other document of the pack names the same `farm_id`. On a mismatch the pack is reported and not ingested.
-- The pack folder name (`pack-07`) is used only to label output and to join it with the ground truth in evaluation.
+- The pack folder name (`pack-07`) is a label, not an identity. Ingestion stores it in `packs` next to the validated `farm_id`. Commands 2 and 3 use it to label output, and command 3 joins on it with the ground truth in `packs/<pack>/`.
 
 ## Extracted record
 
@@ -60,10 +60,16 @@ Extraction returns a list of records per document, without interpretation:
 
 ## SQLite schema
 
-`packs.sqlite` holds the ingested packs. Entity tables hold the values; `value_sources` holds one row per stored value with its source.
+`packs.sqlite` holds two layers.
+
+- **Raw extraction output:** `extracted_records` keeps every record each extractor returned, in output order, before validation. `rejections` keeps what validation refused. Command 3 scores extraction from these tables only, so validation cannot change the measured score.
+- **Curated rows for the rules:** entity tables hold the validated values; `value_sources` holds one row per stored value with its source. Command 2 reads only this layer.
 
 | Table | Columns | Key |
 |---|---|---|
+| `extracted_records` | `pack`, `seq` (output order within the pack, from 1), `file`, `locator` (JSON, sorted keys), `field`, `raw_value` (JSON, as extracted) | `pack`, `seq` |
+| `rejections` | `pack`, `seq` (the rejected record, or null when the whole pack is rejected), `reason` | none; ordered by `pack`, `seq` |
+| `packs` | `pack`, `farm_id` (from the application form) | `pack`; `farm_id` unique |
 | `farms` | `farm_id`, `register_id`, `business_name`, `requested_amount_eur`, `stated_hectares`, `stated_animals` | `farm_id` |
 | `documents` | `farm_id`, `file`, `stated_farm_id`, `business_name` | `farm_id`, `file` |
 | `parcels` | `parcel_id`, `farm_id`, `hectares`, `crop` | `parcel_id` |
@@ -83,8 +89,9 @@ Extraction returns a list of records per document, without interpretation:
   - non-negative counts and amounts;
   - one `farm_id` per pack.
 
-  A rejected value or pack is reported with its source and never dropped silently.
-- Ingesting the same set into a fresh file gives identical rows.
+  A rejected value is written to `rejections` with its record and kept out of the curated tables. A rejected pack (for example a farm id mismatch) gets one `rejections` row with null `seq` and no `packs` row. Its extracted records are still stored and scored. Nothing is dropped silently.
+- Ingesting the same set into a fresh file gives identical rows, raw and curated.
+- Joins: `packs.farm_id` links a pack label to the curated tables; `extracted_records.pack` and `rejections.pack` use the same label.
 
 ## Findings
 
@@ -103,7 +110,8 @@ The rule checks apply the [inconsistency catalogue](synthetic-data.md#inconsiste
 ## Scoring: extraction
 
 - **Expected set:** the pack's `stated` entries whose source file is a PDF or Excel file. Bank, register and sanctions entries are excluded.
-- **Match:** an extracted record matches an expected entry when file and locator are equal.
+- **Scored output:** the pack's `extracted_records` in `seq` order, including records that validation later rejected and packs that were rejected.
+- **Match:** an extracted record matches an expected entry when file and locator are equal. Values are compared after decoding `raw_value`.
 
 Each expected entry gets exactly one outcome:
 
@@ -122,6 +130,7 @@ Output that is not an expected outcome is counted separately:
 
 Reported per document type and in total:
 - the five counts;
+- the number of rejected records and rejected packs, from `rejections`, listed with their reasons. They do not change the five counts;
 - coverage = (`correct` + `wrong_value`) / expected;
 - value accuracy = `correct` / expected.
 
