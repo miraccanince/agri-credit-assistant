@@ -39,7 +39,21 @@ data/generated/seed-<seed>/
 - Money: whole euros, integers.
 - Hectares: two decimals, compared as exact decimals, never as floats.
 - Animals: integer counts by category (`dairy_cows`, `young_stock`, `calves`); the total is their sum.
-- Ids: farm `F-001`, parcel `P-001-01`, loan `LN-0001`, register entry `CR-0001`. Loan ids are unique across the set.
+- Ids: farm `F-001`, parcel `P-001-01`, loan `LN-0001`, transaction `TX-000001`, register entry `CR-0001`, sanctions entry `SL-0001`. All ids are unique across the set.
+
+## Shared sources and keys
+
+A pack is linked to its applicant's records in the shared sources by `farm_id` and `register_id`, both in `ground_truth.json`.
+
+| Source | Records | Primary key | Applicant key |
+|---|---|---|---|
+| `bank_records.sqlite`, table `loans` | `loan_id`, `farm_id`, `principal_eur`, `start_date` | `loan_id` | `farm_id` |
+| `bank_records.sqlite`, table `transactions` | `transaction_id`, `farm_id`, `date`, `amount_eur`, `description` | `transaction_id` | `farm_id` |
+| `company_register.json` | one record per business: `register_id`, `farm_id`, `name`, `people` (name, birth date, role) | `register_id` | `farm_id` |
+| `sanctions_list.csv` | `entry_id`, `name`, `birth_date` (may be empty), `country` | `entry_id` | none: matched on people's names |
+
+- One applicant's bank records are the rows with its `farm_id`. Loans of other farms are never compared with this pack's declared loans.
+- Dates are fixed calendar dates drawn from the seed, never the current date.
 
 ## Inconsistency catalogue (M2)
 
@@ -83,7 +97,7 @@ The boundary values (0.50 ha, exactly 1 %, total equal to maximum) appear at lea
 
 - `schema_version`, `seed`, `pack_id`, `farm_id`.
 - `facts`: the true farm facts before planting.
-- `stated`: every value written to a source, as it appears there, with its location (the example shows three). `key` names the value; `source` gives the file and the location: `page` and `table` with `row` and `column` for PDFs, `sheet` and `cell` for Excel, `table` and `id` for SQLite, `record` and `field` for JSON, `row` and `column` for CSV.
+- `stated`: every value written to a source, as it appears there, with its location (the example shows three). `key` names the value; `source` gives the file and the location: `page` and `table` with `row` and `column` for PDFs, `sheet` and `cell` for Excel, `table` and `key` (primary key values) for SQLite, `record` (`register_id`) and `field` for JSON, `row` (`entry_id`) and `column` for CSV. Shared files are named relative to the set folder.
 - `planted`: each planted change with `type`, `kind` (`finding` or `near_miss`), the compared `stated` keys, their `values`, the `difference` and the `tolerance`.
 - `kyc`: the farm's owners and directors, and the sanctions list rows that are near-matches of them or lack a birth date.
 
@@ -110,8 +124,8 @@ The boundary values (0.50 ha, exactly 1 %, total equal to maximum) appear at lea
      "source": {"file": "application_form.pdf", "page": 1, "table": "summary", "row": 2, "column": "value"}},
     {"key": "parcel_list.total_hectares", "value": "52.30",
      "source": {"file": "parcel_list.xlsx", "sheet": "Parcels", "cell": "B5"}},
-    {"key": "bank.loans", "value": ["LN-0012"],
-     "source": {"file": "../../bank_records.sqlite", "table": "loans", "id": [12]}}
+    {"key": "bank.loan_ids", "value": ["LN-0012"],
+     "source": {"file": "bank_records.sqlite", "table": "loans", "key": ["LN-0012"]}}
   ],
   "planted": [
     {"type": "hectares", "kind": "finding",
@@ -120,7 +134,7 @@ The boundary values (0.50 ha, exactly 1 %, total equal to maximum) appear at lea
   ],
   "kyc": {
     "people": ["Hana Verlin"],
-    "sanctions_rows": [{"row": 14, "name": "Hanna Verlinn", "birth_date": null, "reason": "near_match"}]
+    "sanctions_rows": [{"entry_id": "SL-0014", "name": "Hanna Verlinn", "birth_date": null, "reason": "near_match"}]
   }
 }
 ```
