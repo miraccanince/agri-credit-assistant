@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Assistant that cross-checks synthetic farm loan application documents and cites the source of every fact."
 authors = [{ name = "Mirac Can Ince" }]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "openpyxl>=3.1.5",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.15,<0.14.0"]
