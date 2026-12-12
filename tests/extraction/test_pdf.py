@@ -2,6 +2,7 @@ import json
 import shutil
 from dataclasses import replace
 
+import pdfplumber
 import pytest
 
 from agri_credit.extraction.pdf import extract_document, extract_pdf
@@ -52,6 +53,26 @@ def test_declared_loans_are_extracted_for_any_row_count(tmp_path, count):
 
     assert by_locator(records) == by_locator(expected)
     assert sum(r["field"] == "loan.id" for r in records) == count
+
+
+def test_declared_loans_continue_across_pages_with_their_physical_page(tmp_path):
+    farm = generate_farm(42, 1)
+    loans = tuple(replace(farm.loans[0], id=f"LN-9{n:03d}") for n in range(60))
+    write_application_form(farm, replace(application_form(farm), declared_loans=loans), tmp_path)
+    path = tmp_path / "application_form.pdf"
+
+    records = extract_document(path)
+
+    ids = [r for r in records if r["field"] == "loan.id"]
+    assert [r["value"] for r in ids] == [loan.id for loan in loans]
+    assert [r["source"]["row"] for r in ids] == list(range(1, 61))
+    with pdfplumber.open(path) as pdf:
+        assert len(pdf.pages) > 1
+        last = ids[-1]["source"]
+        assert last["page"] == len(pdf.pages)
+        assert last["column"] == "loan_id"
+        assert "LN-9059" in pdf.pages[last["page"] - 1].extract_text()
+        assert "LN-9059" not in pdf.pages[0].extract_text()
 
 
 def test_amounts_are_integers_only_when_written_as_digits(tmp_path):
