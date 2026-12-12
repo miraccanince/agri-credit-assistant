@@ -99,6 +99,9 @@ The boundary values (0.50 ha, exactly 1 %, total equal to maximum) appear at lea
 - `facts`: the true farm facts before planting.
 - `stated`: every value written to a source, as it appears there, with its location (the example shows three). `key` names the value; `source` gives the file and the location: `page` and `table` with `row` and `column` for PDFs, `sheet` and `cell` for Excel, `table`, `key` (primary key value) and `column` for SQLite, `record` (`register_id`) and `field` for JSON, `row` (`entry_id`) and `column` for CSV. From the shared files, only the applicant's own records are included: its bank rows, its register record and the sanctions rows that near-match its people. Shared files are named relative to the set folder.
 - `planted`: each planted change with `type`, `kind` (`finding` or `near_miss`), the compared `stated` keys, their `values`, the `difference` and the `tolerance`.
+  - `difference` is absolute, in the unit of the values. For `permit` it is register total minus maximum.
+  - `machinery`: `tolerance` is 1 % of the balance sheet value, as a two-decimal string.
+  - `undisclosed_loan`: `compared` is the bank loan id key, `difference` the number of bank loan ids missing from the form (1), `tolerance` 0. A second loan needed for the clean match is part of `facts` and the bank records.
 - `kyc`: the farm's owners and directors, and the sanctions list rows that are near-matches of them (`matches` names the person; `birth_date` is null when the list has none). A row is listed for every farm with a person of that name.
 
 ```json
