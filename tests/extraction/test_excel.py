@@ -1,5 +1,6 @@
 import json
 import shutil
+from datetime import datetime, time
 
 import pytest
 from openpyxl import load_workbook
@@ -76,3 +77,18 @@ def test_a_missing_column_is_an_error(tmp_path):
     workbook.save(path)
     with pytest.raises(ValueError, match="missing columns"):
         extract_parcel_list(path)
+
+
+def test_cells_without_a_json_form_are_kept_as_iso_text(tmp_path):
+    write_parcel_list(generate_farm(42, 7), tmp_path)
+    path = tmp_path / "parcel_list.xlsx"
+    workbook = load_workbook(path)
+    workbook.active["B5"] = datetime(2026, 3, 1)
+    workbook.active["C5"] = time(6, 30)
+    workbook.save(path)
+
+    records = extract_parcel_list(path)
+
+    values = {r["source"]["cell"]: r["value"] for r in json.loads(json.dumps(records))}
+    assert values["B5"] == "2026-03-01T00:00:00"
+    assert values["C5"] == "06:30:00"

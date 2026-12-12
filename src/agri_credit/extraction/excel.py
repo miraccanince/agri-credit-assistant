@@ -68,8 +68,14 @@ def _extract(path: Path, columns: dict[str, str], total_field: str, total_column
 
 
 def _value(field: str, value):
-    """Hectares as two-decimal strings; a value with more decimals is kept as written."""
+    """A JSON-compatible value as written; validation, not extraction, rejects wrong types.
+
+    Hectares become two-decimal strings; a value with more decimals is kept as written. Cell
+    types without a JSON form (dates, times) become ISO text.
+    """
     if field.endswith("hectares") and isinstance(value, int | float):
         exact = Decimal(str(value))
         return f"{exact:.2f}" if exact == exact.quantize(Decimal("0.01")) else str(exact)
-    return value
+    if value is None or isinstance(value, str | int | float):
+        return value
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
