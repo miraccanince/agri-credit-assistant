@@ -47,7 +47,7 @@ Goal: packs are extracted and ingested into SQLite with sources and relationship
 Exit criteria:
 
 - Every extracted value keeps its source (document, page, row or cell).
-- Relationships are stored: farm → barn → pen → animal place, farm → parcel → crop, farm → permit.
+- Relationships are stored: farm → parcel → crop, farm → permit, farm → animal category, farm → machinery item, farm → declared loan.
 - An extraction accuracy report against ground truth.
 - The rule script reports recall per inconsistency type and false alarms per pack.
 
@@ -87,6 +87,7 @@ Exit criteria:
 
 - Extraction accuracy for the scanned permit against ground truth.
 - Barn plan extraction measured at three levels: layered vector PDF, vector PDF without layers, image only.
+- Barn relationships are stored: farm → barn → pen → animal place.
 
 ## M7 README and results
 
