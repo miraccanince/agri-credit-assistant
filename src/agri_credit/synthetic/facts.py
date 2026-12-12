@@ -9,6 +9,10 @@ from agri_credit.synthetic import names
 
 ANIMAL_CATEGORIES = ("dairy_cows", "young_stock", "calves")
 
+# The machinery total is a multiple of 101, so lowering the balance sheet value by
+# total / 101 gives a difference of exactly 1 % of it in whole euros: the boundary near-miss.
+MACHINERY_TOTAL_DIVISOR = 101
+
 
 @dataclass(frozen=True)
 class Person:
@@ -88,10 +92,7 @@ def generate_farm(seed: int, pack_number: int) -> Farm:
         "young_stock": rng.randint(10, 80),
         "calves": rng.randint(5, 50),
     }
-    machinery = tuple(
-        MachineryItem(item=item, value_eur=rng.randrange(5_000, 150_000, 500))
-        for item in rng.sample(names.MACHINERY_ITEMS, rng.randint(2, 5))
-    )
+    machinery = _machinery(rng)
     return Farm(
         farm_id=f"F-{pack_number:03d}",
         business=Business(
@@ -126,6 +127,15 @@ def generate_farm(seed: int, pack_number: int) -> Farm:
             for number in range(1, rng.randint(1, 3) + 1)
         ),
         requested_amount_eur=rng.randrange(50_000, 1_000_000, 5_000),
+    )
+
+
+def _machinery(rng: random.Random) -> tuple[MachineryItem, ...]:
+    items = rng.sample(names.MACHINERY_ITEMS, rng.randint(2, 5))
+    values = [rng.randrange(5_000, 150_000, 500) for _ in items]
+    values[-1] += -sum(values) % MACHINERY_TOTAL_DIVISOR
+    return tuple(
+        MachineryItem(item=item, value_eur=value) for item, value in zip(items, values, strict=True)
     )
 
 

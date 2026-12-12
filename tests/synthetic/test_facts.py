@@ -1,7 +1,7 @@
 import json
 from itertools import combinations
 
-from agri_credit.synthetic.facts import ANIMAL_CATEGORIES, generate_farm
+from agri_credit.synthetic.facts import ANIMAL_CATEGORIES, MACHINERY_TOTAL_DIVISOR, generate_farm
 from agri_credit.synthetic.ground_truth import ground_truth, write_ground_truth
 
 
@@ -76,3 +76,12 @@ def test_ground_truth_follows_the_schema(tmp_path):
     hectares = [parcel["hectares"] for parcel in data["facts"]["parcels"]]
     assert all(isinstance(value, str) and len(value.split(".")[1]) == 2 for value in hectares)
     assert data["kyc"]["people"] == [owner["name"] for owner in data["facts"]["owners"]]
+
+
+def test_every_farm_supports_the_exact_one_percent_machinery_boundary():
+    for seed in (0, 42):
+        for pack_number in range(1, 21):
+            total = generate_farm(seed, pack_number).machinery_total_eur
+            assert total % MACHINERY_TOTAL_DIVISOR == 0
+            boundary_balance = total - total // MACHINERY_TOTAL_DIVISOR
+            assert 100 * abs(total - boundary_balance) == boundary_balance
