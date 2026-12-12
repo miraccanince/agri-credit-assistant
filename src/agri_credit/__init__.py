@@ -1,0 +1,1 @@
+"""Agri credit assistant."""
