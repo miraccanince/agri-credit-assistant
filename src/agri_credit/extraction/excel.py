@@ -70,12 +70,20 @@ def _extract(path: Path, columns: dict[str, str], total_field: str, total_column
 def _value(field: str, value):
     """A JSON-compatible value as written; validation, not extraction, rejects wrong types.
 
-    Hectares become two-decimal strings; a value with more decimals is kept as written. Cell
-    types without a JSON form (dates, times) become ISO text.
+    Numeric hectares become two-decimal strings; a value with more decimals is kept as written.
+    Cell types without a JSON form (dates, times) become ISO text.
     """
-    if field.endswith("hectares") and isinstance(value, int | float):
-        exact = Decimal(str(value))
-        return f"{exact:.2f}" if exact == exact.quantize(Decimal("0.01")) else str(exact)
+    numeric = isinstance(value, int | float) and not isinstance(value, bool)
+    if field.endswith("hectares") and numeric:
+        return _hectares(value)
     if value is None or isinstance(value, str | int | float):
         return value
     return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
+def _hectares(value: int | float) -> str:
+    """Pad to two decimals only when that keeps the value exact; never round."""
+    exact = Decimal(str(value))
+    if exact.is_finite() and exact.as_tuple().exponent >= -2:
+        return f"{exact:.2f}"
+    return str(exact)

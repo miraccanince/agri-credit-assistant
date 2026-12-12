@@ -92,3 +92,20 @@ def test_cells_without_a_json_form_are_kept_as_iso_text(tmp_path):
     values = {r["source"]["cell"]: r["value"] for r in json.loads(json.dumps(records))}
     assert values["B5"] == "2026-03-01T00:00:00"
     assert values["C5"] == "06:30:00"
+
+
+def test_unusual_hectare_cells_keep_their_value_and_cell(tmp_path):
+    write_parcel_list(generate_farm(42, 7), tmp_path)
+    path = tmp_path / "parcel_list.xlsx"
+    workbook = load_workbook(path)
+    workbook.active["B5"] = True
+    workbook.active["B6"] = 1e30
+    workbook.active["B7"] = 1e-30
+    workbook.save(path)
+
+    records = extract_parcel_list(path)
+
+    values = {r["source"]["cell"]: r["value"] for r in json.loads(json.dumps(records))}
+    assert values["B5"] is True
+    assert values["B6"] == "1000000000000000000000000000000.00"
+    assert values["B7"] == "1E-30"
