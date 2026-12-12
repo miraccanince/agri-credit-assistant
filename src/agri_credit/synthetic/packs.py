@@ -13,9 +13,10 @@ from agri_credit.synthetic.pdf import (
     write_machinery_list,
     write_permit,
 )
-from agri_credit.synthetic.planting import plan_set, plant
+from agri_credit.synthetic.planting import FINDING_COUNTS, plan_set, plant
 
 GROUND_TRUTH = "ground_truth.json"
+PACK_COUNT = len(FINDING_COUNTS)
 
 
 def set_folder(seed: int, out: Path) -> Path:
@@ -28,17 +29,20 @@ def pack_folder(folder: Path, pack_number: int) -> Path:
 
 def write_set(seed: int, out: Path) -> Path:
     """Write the set for `seed` under `out`; the same seed always gives the same bytes."""
+    farms = [generate_farm(seed, number) for number in range(1, PACK_COUNT + 1)]
     packs = [
-        plant(seed, number, generate_farm(seed, number), plants)
-        for number, plants in enumerate(plan_set(seed), start=1)
+        plant(seed, number, farm, plants)
+        for number, (farm, plants) in enumerate(
+            zip(farms, plan_set(seed, farms), strict=True), start=1
+        )
     ]
     folder = set_folder(seed, out)
     folder.mkdir(parents=True, exist_ok=True)
     # The bank and the register hold the true records, whatever the documents state.
-    farms = [pack.facts for pack in packs]
-    bank = write_bank_records(seed, farms, folder)
-    register = write_company_register(farms, folder)
-    sanctions, sanctions_rows = write_sanctions_list(seed, farms, folder)
+    true_farms = [pack.facts for pack in packs]
+    bank = write_bank_records(seed, true_farms, folder)
+    register = write_company_register(true_farms, folder)
+    sanctions, sanctions_rows = write_sanctions_list(seed, true_farms, folder)
 
     for number, pack in enumerate(packs, start=1):
         documents = pack_folder(folder, number)

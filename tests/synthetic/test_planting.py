@@ -3,6 +3,7 @@ from collections import Counter
 import pytest
 
 from agri_credit.synthetic.facts import generate_farm
+from agri_credit.synthetic.pdf import application_form
 from agri_credit.synthetic.planting import (
     FINDING,
     NEAR_MISS,
@@ -14,9 +15,13 @@ from agri_credit.synthetic.planting import (
 )
 
 
+def farms(seed):
+    return [generate_farm(seed, number) for number in range(1, 21)]
+
+
 @pytest.mark.parametrize("seed", range(10))
 def test_plan_follows_the_pack_mix(seed):
-    plan = plan_set(seed)
+    plan = plan_set(seed, farms(seed))
     findings = [[p.type for p in plants if p.kind == FINDING] for plants in plan]
     near_misses = [[p.type for p in plants if p.kind == NEAR_MISS] for plants in plan]
 
@@ -34,8 +39,28 @@ def test_plan_follows_the_pack_mix(seed):
 
 
 def test_same_seed_gives_the_same_plan():
-    assert plan_set(42) == plan_set(42)
-    assert plan_set(42) != plan_set(43)
+    assert plan_set(42, farms(42)) == plan_set(42, farms(42))
+    assert plan_set(42, farms(42)) != plan_set(43, farms(43))
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_every_plant_changes_a_stated_value(seed):
+    """A plant that rewrites the true value would count a natural case as planted."""
+    for number, (farm, plants) in enumerate(
+        zip(farms(seed), plan_set(seed, farms(seed)), strict=True), start=1
+    ):
+        for item in plants:
+            pack = plant(seed, number, farm, (item,))
+            unchanged = pack.stated == pack.facts and pack.form == application_form(pack.facts)
+            assert not unchanged, (seed, number, item)
+
+
+def test_permit_near_miss_skips_a_farm_already_at_its_maximum():
+    """Seed 6, pack 11: permit maximum and animal total are both 106 before planting."""
+    seed_farms = farms(6)
+    assert seed_farms[10].permit_max_animals == seed_farms[10].total_animals
+    plants = plan_set(6, seed_farms)[10]
+    assert not any(p.type == "permit" and p.kind == NEAR_MISS for p in plants)
 
 
 def test_planting_leaves_the_facts_unchanged():

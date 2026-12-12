@@ -35,10 +35,11 @@ class PlantedPack:
     planted: list[dict]
 
 
-def plan_set(seed: int) -> list[tuple[Plant, ...]]:
-    """The plants of every pack, drawn from the seed until the pack mix rules hold.
+def plan_set(seed: int, farms: list[Farm]) -> list[tuple[Plant, ...]]:
+    """The plants of every farm's pack, drawn from the seed until the pack mix rules hold.
 
-    The first near-miss of each type sits exactly on the tolerance.
+    The first near-miss of each type sits exactly on the tolerance. A permit near-miss needs a
+    permit maximum above the animal total, or setting it equal would change nothing.
     """
     rng = random.Random(f"{seed}-plan")
     while True:
@@ -46,8 +47,14 @@ def plan_set(seed: int) -> list[tuple[Plant, ...]]:
         rng.shuffle(counts)
         findings = [sorted(rng.sample(TYPES, count), key=TYPES.index) for count in counts]
         near_misses = [
-            [t for t in NEAR_MISS_TYPES if t not in found and rng.random() < NEAR_MISS_CHANCE]
-            for found in findings
+            [
+                t
+                for t in NEAR_MISS_TYPES
+                if t not in found
+                and (t != "permit" or farm.permit_max_animals > farm.total_animals)
+                and rng.random() < NEAR_MISS_CHANCE
+            ]
+            for found, farm in zip(findings, farms, strict=True)
         ]
         if _mix_holds(findings, near_misses):
             break

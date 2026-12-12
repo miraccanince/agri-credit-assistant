@@ -79,7 +79,7 @@ A near-miss is a planted difference that must not become a finding. It measures 
 |---|---|
 | `hectares` | form stated hectares off by 0.01 to 0.50 ha |
 | `machinery` | balance sheet value off by more than 0 and at most 1 % |
-| `permit` | permit maximum equal to the register total |
+| `permit` | permit maximum lowered to equal the register total; only on farms whose maximum is above it, so the plant changes a value |
 | `animal_count`, `undisclosed_loan` | none (zero tolerance) |
 
 The boundary values (0.50 ha, exactly 1 %, total equal to maximum) appear at least once in the set.
