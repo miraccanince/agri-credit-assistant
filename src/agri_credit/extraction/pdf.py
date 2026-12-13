@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 import pdfplumber
+from pdfplumber.utils.exceptions import PdfminerException
 
 from agri_credit.extraction import record
 
@@ -72,7 +73,10 @@ def extract_pdf(folder: Path) -> list[dict]:
 
 
 def extract_document(path: Path) -> list[dict]:
-    found = _tables_by_heading(path)
+    try:
+        found = _tables_by_heading(path)
+    except PdfminerException as error:
+        raise ValueError(f"{path.name}: not a readable PDF ({error})") from error
     missing = [name for name in TABLES_OF[path.name] if name not in found]
     if missing:
         raise ValueError(f"{path.name}: missing tables {missing}")

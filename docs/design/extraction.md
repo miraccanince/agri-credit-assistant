@@ -80,7 +80,7 @@ Extraction returns a list of records per document, without interpretation:
 | `balance_sheets` | `farm_id`, `machinery_value_eur` | `farm_id` |
 | `declared_loans` | `loan_id`, `farm_id`, `principal_eur` | `loan_id` |
 | `totals` | `farm_id`, `name` (`parcel_list.total_hectares`, `animal_register.total_animals`, `machinery_list.total_eur`), `value` | `farm_id`, `name` |
-| `value_sources` | `entity`, `entity_key`, `field`, `farm_id`, `file`, `locator` (JSON, sorted keys) | `entity`, `entity_key`, `field` |
+| `value_sources` | `entity` (table), `entity_key` (JSON list of the entity's key values), `field` (column), `farm_id`, `file`, `locator` (JSON, sorted keys) | `entity`, `entity_key`, `field` |
 
 - Relationships: farm → parcel → crop, farm → permit, farm → animal category, farm → machinery item, farm → declared loan. All link through `farm_id`. The barn chain (farm → barn → pen → animal place) comes with the barn drawing in M6.
 - Hectares are stored as two-decimal text, so they are compared as exact decimals.
@@ -90,7 +90,7 @@ Extraction returns a list of records per document, without interpretation:
   - non-negative counts and amounts;
   - one `farm_id` per pack.
 
-  A rejected value is written to `rejections` with its record and kept out of the curated tables. A rejected pack (for example a farm id mismatch) gets one `rejections` row with null `seq` and no `packs` row. Its extracted records are still stored and scored. Nothing is dropped silently.
+  A rejected value is written to `rejections` with its record and kept out of the curated tables. A curated row whose key value was rejected is left out, and its other records are rejected with that reason. A rejected pack (for example a farm id mismatch) gets one `rejections` row with null `seq` and no `packs` row. Its extracted records are still stored and scored. Nothing is dropped silently.
 - Ingesting the same set into a fresh file gives identical rows, raw and curated.
 - Joins: `packs.farm_id` links a pack label to the curated tables; `extracted_records.pack` and `rejections.pack` use the same label.
 

@@ -1,5 +1,4 @@
 import json
-import shutil
 from datetime import datetime, time
 
 import pytest
@@ -8,18 +7,7 @@ from openpyxl import load_workbook
 from agri_credit.extraction.excel import extract_excel, extract_parcel_list
 from agri_credit.synthetic.excel import write_parcel_list
 from agri_credit.synthetic.facts import generate_farm
-from agri_credit.synthetic.packs import GROUND_TRUTH, pack_folder, write_set
-
-
-@pytest.fixture(scope="module")
-def sets(tmp_path_factory):
-    """The seed 42 set, and a copy of it without any ground truth file."""
-    original = write_set(42, tmp_path_factory.mktemp("out"))
-    blind = tmp_path_factory.mktemp("blind") / "set"
-    shutil.copytree(original, blind)
-    for truth in blind.rglob(GROUND_TRUTH):
-        truth.unlink()
-    return original, blind
+from agri_credit.synthetic.packs import GROUND_TRUTH, pack_folder
 
 
 def by_locator(entries):

@@ -1,5 +1,4 @@
 import json
-import shutil
 from dataclasses import replace
 
 import pdfplumber
@@ -7,23 +6,12 @@ import pytest
 
 from agri_credit.extraction.pdf import extract_document, extract_pdf
 from agri_credit.synthetic.facts import generate_farm
-from agri_credit.synthetic.packs import GROUND_TRUTH, pack_folder, write_set
+from agri_credit.synthetic.packs import GROUND_TRUTH, pack_folder
 from agri_credit.synthetic.pdf import (
     application_form,
     write_application_form,
     write_machinery_list,
 )
-
-
-@pytest.fixture(scope="module")
-def sets(tmp_path_factory):
-    """The seed 42 set, and a copy of it without any ground truth file."""
-    original = write_set(42, tmp_path_factory.mktemp("out"))
-    blind = tmp_path_factory.mktemp("blind") / "set"
-    shutil.copytree(original, blind)
-    for truth in blind.rglob(GROUND_TRUTH):
-        truth.unlink()
-    return original, blind
 
 
 def by_locator(entries):
