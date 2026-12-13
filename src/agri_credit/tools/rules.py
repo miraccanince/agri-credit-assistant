@@ -2,7 +2,8 @@
 
 Tolerances and the boundary rule: docs/design/synthetic-data.md (inconsistency catalogue).
 Inputs and output: docs/design/extraction.md (data boundary, findings). A difference equal to the
-tolerance is inside it. A check whose values were not stored is not run.
+tolerance is inside it. A check whose values were not stored is not run, and the loan check is not
+run when a declared loan id was rejected, as the stored declarations are then incomplete.
 """
 
 import json
@@ -76,12 +77,14 @@ def run(db: sqlite3.Connection, bank: sqlite3.Connection) -> list[dict]:
     """Findings of every ingested pack, sorted by pack and type."""
     findings = []
     for pack, farm_id in db.execute("SELECT pack, farm_id FROM packs ORDER BY pack").fetchall():
-        for finding in pack_findings(db, bank, farm_id):
+        for finding in pack_findings(db, bank, pack, farm_id):
             findings.append({"pack": pack, "farm_id": farm_id, **finding})
     return sorted(findings, key=lambda f: (f["pack"], f["type"]))
 
 
-def pack_findings(db: sqlite3.Connection, bank: sqlite3.Connection, farm_id: str) -> list[dict]:
+def pack_findings(
+    db: sqlite3.Connection, bank: sqlite3.Connection, pack: str, farm_id: str
+) -> list[dict]:
     def total(name: str) -> Value | None:
         return _value(db, "totals", [farm_id, name], "value")
 
@@ -100,6 +103,22 @@ def pack_findings(db: sqlite3.Connection, bank: sqlite3.Connection, farm_id: str
         (permit, animal_total, permit_max),
     ]
     results = [check(a, b) for check, a, b in checks if a is not None and b is not None]
+    if declared_ids_complete(db, pack):
+        results.append(loan_check(db, bank, farm_id))
+    return [r for r in results if r is not None]
+
+
+def declared_ids_complete(db: sqlite3.Connection, pack: str) -> bool:
+    """False when any declared loan id of the pack's form was rejected by validation."""
+    rejected = db.execute(
+        "SELECT 1 FROM rejections r JOIN extracted_records e USING (pack, seq) "
+        "WHERE r.pack = ? AND e.file = ? AND e.field = 'loan.id'",
+        (pack, APPLICATION_FORM),
+    ).fetchone()
+    return rejected is None
+
+
+def loan_check(db: sqlite3.Connection, bank: sqlite3.Connection, farm_id: str) -> dict | None:
     bank_ids = [
         row[0]
         for row in bank.execute(
@@ -110,8 +129,7 @@ def pack_findings(db: sqlite3.Connection, bank: sqlite3.Connection, farm_id: str
         row[0]
         for row in db.execute("SELECT loan_id FROM declared_loans WHERE farm_id = ?", (farm_id,))
     }
-    results.append(undisclosed_loan(bank_ids, declared))
-    return [r for r in results if r is not None]
+    return undisclosed_loan(bank_ids, declared)
 
 
 def _value(db: sqlite3.Connection, entity: str, key: list, field: str) -> Value | None:

@@ -82,6 +82,7 @@ def test_permit_needs_a_total_strictly_above_the_maximum(total, maximum, differe
 def test_undisclosed_loan_names_each_missing_bank_loan_and_the_declared_table():
     assert undisclosed_loan(["LN-0101", "LN-0102"], {"LN-0101", "LN-0102"}) is None
     assert undisclosed_loan(["LN-0101"], {"LN-0101", "LN-0999"}) is None
+    assert undisclosed_loan(["LN-0101"], set())["values"] == ["LN-0101"]  # valid empty table
 
     finding = undisclosed_loan(["LN-0103", "LN-0101", "LN-0102"], {"LN-0101"})
 

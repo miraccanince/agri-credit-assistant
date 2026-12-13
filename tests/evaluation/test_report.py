@@ -1,6 +1,7 @@
 import json
 import shlex
 import shutil
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -16,6 +17,8 @@ from agri_credit.evaluation.report import (
     extraction_markdown,
     percent,
 )
+from agri_credit.extraction.pdf import APPLICATION_FORM
+from agri_credit.ingestion import ingest as ingestion
 
 ROOT = Path(__file__).resolve().parents[2]
 UV_RUN = ["uv", "run", "--locked", "python"]
@@ -98,6 +101,41 @@ def test_rule_findings_are_identical_without_ground_truth(sets, tmp_path):
         assert all(f["sources"] and f["values"] for f in findings)
 
     assert outputs[0] == outputs[1]
+
+
+def test_a_rejected_declared_loan_id_skips_the_loan_check_instead_of_a_false_alarm(
+    sets, tmp_path, monkeypatch
+):
+    _, blind = sets
+    extract_form = ingestion.EXTRACTORS[APPLICATION_FORM]
+
+    def blank_first_loan_id_of_pack_03(path):
+        records = extract_form(path)
+        if path.parent.name == "pack-03":
+            first = next(r for r in records if r["field"] == "loan.id")
+            first["value"] = ""
+        return records
+
+    outputs = []
+    for name in ("unchanged", "blanked"):
+        if name == "blanked":
+            monkeypatch.setitem(
+                ingestion.EXTRACTORS, APPLICATION_FORM, blank_first_loan_id_of_pack_03
+            )
+        db = tmp_path / f"{name}.sqlite"
+        ingest(["--set", str(blind), "--db", str(db)])
+        outputs.append(
+            run_rules(
+                ["--set", str(blind), "--db", str(db), "--out", str(tmp_path / f"{name}.json")]
+            )
+        )
+
+    rejected = sqlite3.connect(tmp_path / "blanked.sqlite").execute(
+        "SELECT count(*) FROM rejections WHERE pack = 'pack-03'"
+    )
+    assert rejected.fetchone()[0] > 0
+    assert any(f["type"] == "undisclosed_loan" for f in outputs[0])  # valid declarations checked
+    assert outputs[1] == outputs[0]
 
 
 def test_the_reported_commands_reproduce_the_report_from_a_path_with_special_characters(
