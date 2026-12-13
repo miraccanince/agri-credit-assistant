@@ -6,7 +6,6 @@ Reads `packs.sqlite` (extracted records and rejections only) and each pack's `gr
 import json
 import sqlite3
 from collections import Counter
-from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 
 from agri_credit.evaluation.extraction import score_pack, summary
@@ -20,7 +19,7 @@ TEMPLATE_NOTE = (
 
 
 def extraction_report(set_folder: Path, db_path: Path) -> dict:
-    db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    db = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)  # encoded path
     truths = {
         p.parent.name: json.loads(p.read_text()) for p in set_folder.glob(f"packs/*/{GROUND_TRUTH}")
     }
@@ -99,7 +98,7 @@ def markdown(report: dict) -> str:
         "",
         f"Seed: {report['seed']}",
         "",
-        "Produced by:",
+        "Produced by (ingestion writes a fresh database: `--db` must not exist yet):",
         "",
         *[f"- `{command}`" for command in report["commands"]],
         "",
@@ -119,8 +118,8 @@ def markdown(report: dict) -> str:
             s["unmatched"],
             s["duplicate"],
             s["rejected_records"],
-            percent(s["coverage"]),
-            percent(s["value_accuracy"]),
+            percent(s["correct"] + s["wrong_value"], s["expected"]),
+            percent(s["correct"], s["expected"]),
         ]
         lines.append(f"| {name} | " + " | ".join(str(c) for c in cells) + " |")
     lines += [
@@ -141,9 +140,9 @@ def markdown(report: dict) -> str:
     return "\n".join(lines)
 
 
-def percent(ratio: float | None) -> str:
-    """Two decimals, truncated so a result just below 100 % never shows as 100 %."""
-    if ratio is None:
+def percent(numerator: int, denominator: int) -> str:
+    """Exact from the counts, truncated to two decimals: just below 100 % never shows as 100 %."""
+    if denominator == 0:
         return "undefined"
-    value = (Decimal(ratio) * 100).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
-    return f"{value} %"
+    hundredths = numerator * 10_000 // denominator
+    return f"{hundredths // 100}.{hundredths % 100:02d} %"

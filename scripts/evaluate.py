@@ -14,20 +14,15 @@ from agri_credit.evaluation.report import extraction_report, write
 
 
 def commands(args, argv: list[str], seed) -> list[str]:
-    """The three commands, in order, that produce this report from its seed."""
-    generate = [
-        "scripts/generate_packs.py",
-        "--seed",
-        str(seed),
-        "--out",
-        str(args.set_folder.parent),
-    ]
+    """The three shell commands, in order, that produce this report from its seed."""
+    run = ["uv", "run", "--locked", "python"]
+    out = str(args.set_folder.parent)
     return [
-        shlex.join(generate),
+        shlex.join([*run, "scripts/generate_packs.py", "--seed", str(seed), "--out", out]),
         shlex.join(
-            ["scripts/ingest_packs.py", "--set", str(args.set_folder), "--db", str(args.db)]
+            [*run, "scripts/ingest_packs.py", "--set", str(args.set_folder), "--db", str(args.db)]
         ),
-        shlex.join(["scripts/evaluate.py", *argv]),
+        shlex.join([*run, "scripts/evaluate.py", *argv]),
     ]
 
 
