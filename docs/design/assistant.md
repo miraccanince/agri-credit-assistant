@@ -21,7 +21,7 @@ flowchart TD
     S --> E
 ```
 
-- **resolve applicant** (code): reads the user message for applicant mentions and binds, keeps or refuses (see [farm binding](#farm-binding)). The model cannot change the applicant.
+- **resolve applicant** (code): classifies the user message as a switch request or a follow-up, then binds, keeps or refuses (see [farm binding](#farm-binding)). The model cannot change the applicant.
 - **propose** (model): returns one action, either a tool step or an answer. Choosing to answer is the model's "do I have enough?" decision, so propose and "enough?" are one model call.
 - **validate** (code): checks the action against the rules below. A refused action never reaches a tool or the user.
 - **run tool** (code): runs a read tool with the bound farm id and adds its rows to the current result set.
@@ -40,7 +40,7 @@ Set by code only, except `proposal`. The model sees the latest user message, the
 | `farm` | bound applicant: `farm_id`, `pack`, `business_name`; null until resolved |
 | `result_set` | current set: `id` (`s1`, `s2`, ...), `farm_id`, `rows` by reference (each with the `turn` that produced it), `review` (the last review's finding refs, completeness and turn, or null) |
 | `next_set` | counter for result set ids, never reused within a conversation |
-| `turn` | this turn only: its number, `steps` taken, `refusals` with reasons, `fresh` (refs returned by tools this turn), `filtered` (refs from the filter tool, or null), `stop_reason` |
+| `turn` | this turn only: its number, `kind` (`switch` or `follow_up`, from the resolve node), `steps` taken, `refusals` with reasons, `fresh` (refs returned by tools this turn), `filtered` (refs from the filter tool, or null), `stop_reason` |
 | `proposal` | the model's last action, before validation |
 | `answer` | the rendered text of the turn |
 
@@ -66,11 +66,11 @@ Read-only, deterministic, over `packs.sqlite` and the set's `bank_records.sqlite
 | `list_values` | `entity`: `parcels`, `animals`, `machinery_items`, `declared_loans` or `totals` | one row per stored value |
 | `bank_loans` | none | the bank loans of the bound farm id only |
 | `review` | none | the rule findings for the farm, as `run_rules.py` gives them, and the completeness |
-| `filter_results` | `type`, `file`, `min`, `max`, all optional | refs of current result set rows that match; adds no rows |
+| `filter_results` | `type`, `file`, `min`, `max`; at least one | refs of current result set rows that match; adds no rows |
 
 - **Review completeness:** `complete` when all five checks ran. `partial` otherwise, with each skipped check and its reason: a value not stored (rejected or not extracted) or incomplete loan declarations ([findings](extraction.md#findings)). A complete review with no findings and a partial review with no findings are different results.
 - **Missing data:** a value that is not stored is reported as missing with the field name, never as an empty success.
-- **Filter:** `type` matches a finding type, `file` a source file, `min` and `max` a number (inclusive, compared as decimals): the stored value of a value or loan row, the difference of a finding. It works on the current result set only. A filter that matches nothing returns an empty match, which the answer must report as `no_match`.
+- **Filter:** `type` matches a finding type, `file` a source file, `min` and `max` a number (inclusive, compared as decimals): the stored value of a value or loan row, the difference of a finding. It works on the current result set only, and only on a follow-up turn (validation rule 6). A filter that matches nothing returns an empty match, which the answer must report as `no_match`.
 
 ## Validation
 
@@ -80,7 +80,8 @@ A tool step is refused, with the reason, when:
 2. a parameter is unknown, missing or of the wrong type, or a value is outside its enumeration;
 3. it carries a farm id or pack parameter (reason: "the applicant is bound by the conversation");
 4. no applicant is bound;
-5. it would exceed `MAX_STEPS`.
+5. it would exceed `MAX_STEPS`;
+6. it is `filter_results` and the turn is not an explicit follow-up: the turn `kind` is not `follow_up`, there is no current result set, no parameter is given, or a parameter value is not stated in the user message. A `type` is stated by its name or a fixed alias in code (for example "hectare" or "area" for `hectares`, "animal" for `animal_count`, "loan" for `undisclosed_loan`), a `file` by its name with or without extension, `min` and `max` as a number written in the message.
 
 An action that is neither a valid tool step nor an answer is refused (reason: "not an action"). This includes invalid JSON.
 
@@ -91,19 +92,24 @@ The applicant is chosen by code from the user's message, before the model runs. 
 - a pack label (`pack-07`) or farm id (`F-007`) pattern; or
 - a full stored business name, longest names first, so a name inside a longer one is not counted twice.
 
-Each mention resolves to the farm ids it names: none (unknown), one, or several (a business name that several farms share). The resolve node then:
+Each mention resolves to the farm ids it names: none (unknown), one, or several (a business name that several farms share).
 
-| Message | Result |
-|---|---|
-| no mention | keep the bound applicant (a follow-up) |
-| mentions of exactly one farm, no negation word | bind it; if it differs from the bound farm, start a new result set |
-| mentions of two or more farms ("review pack-10, not pack-11") | refused: ambiguous |
-| a mention and a negation word (`not`, `no`, `don't`, `without`, `except`, `instead`) | refused: ambiguous |
-| a business name shared by several farms | refused: ambiguous, the answer lists their pack labels |
-| a pack or farm id pattern that is not stored | refused: unknown |
+A **switch request** is a message that starts, after an optional "now", with `review` or `switch to`. Its **target** is the text directly after that phrase. Only a switch request can bind a farm; every other message is a follow-up for the bound farm. The resolve node, first matching row wins:
+
+| Message | Result | Turn `kind` |
+|---|---|---|
+| a pack or farm id pattern that is not stored, anywhere | refused: unknown | |
+| mentions of two or more farms ("review pack-10, not pack-11") | refused: ambiguous | |
+| a mention and a negation word (`not`, `no`, `don't`, `without`, `except`, `instead`, `skip`) | refused: ambiguous | |
+| a business name shared by several farms | refused: ambiguous, the answer lists their pack labels | |
+| a switch request whose target does not start with a mention ("now review Unknown Farm") | refused: unknown | |
+| a switch request whose target starts with a mention of one farm | bind it; if it differs from the bound farm, start a new result set | `switch` |
+| a mention of another farm outside a switch request ("compare with pack-11") | refused: not a switch request, the answer gives the form "review <applicant>" | |
+| no farm bound | refused: no applicant | |
+| no mention, or a mention of the bound farm only | keep the bound applicant | `follow_up` |
 
 - A refused switch ends the turn at once with `cannot_answer` (unknown or ambiguous applicant). The model is not called, no tool runs, and nothing about the previously bound farm is read or answered in that turn. The binding stays as it was.
-- The rule is deliberately strict: a message that might be a switch but is not clearly one is refused and the user is asked to name one applicant, rather than guessed.
+- The rule is deliberately strict and fails closed: a message that might be a switch but is not clearly one, or that names a target code cannot resolve, is refused and the user is asked to name one applicant, rather than guessed. A message that starts with "review" is therefore always a switch request, so asking for the same farm's review again is "review pack-10", a `switch` turn that runs `review` again.
 - Every model tool runs for `farm.farm_id`. A call for another farm cannot be expressed, and validation rule 3 refuses one that tries. Bank rows are read for the bound farm id only, as in [the data boundary](extraction.md#data-boundary).
 - Every rendered answer starts with the bound applicant (business name, farm id, pack), so the user sees which farm it is about. A business name that is not stored is not a mention, and this header shows that the answer is still about the bound farm.
 
@@ -111,14 +117,14 @@ Each mention resolves to the farm ids it names: none (unknown), one, or several 
 
 The model answers with `{"intent": ..., "refs": [...]}` and no text. Code checks the intent's condition and renders the answer from fixed phrases, with each row's values and sources taken from the stored row. The user reads no model-written text, so a value cannot be swapped, take another row's source, or be claimed without a result.
 
-**Freshness:** every ref in an answer must be in `turn.fresh`, the refs that a tool returned in this turn. A new question therefore needs a tool run in this turn; saved results reach an answer only through `filter_results`, which returns saved refs as an explicit follow-up.
+**Freshness:** every ref in an answer must be in `turn.fresh`, the refs that a tool returned in this turn. A new question therefore needs a tool run in this turn; saved results reach an answer only through `filter_results`, which validation rule 6 allows only on an explicit follow-up turn with a filter stated in the user message.
 
 | Intent | Valid only when | Renders |
 |---|---|---|
 | `findings` | `review` ran this turn, refs are exactly its findings (none left out, none added), and the review has findings or is `partial` | each finding with values, difference, tolerance and sources; for a partial review, each skipped check and reason |
 | `no_findings` | `review` ran this turn and is `complete` with no findings | "Review of <business> (<farm id>) complete: no findings." |
 | `values` | refs were returned this turn by `farm_facts`, `list_values` or `bank_loans` | each row with its value and sources |
-| `filtered` | refs are exactly the rows `filter_results` returned this turn, and there is at least one | each row, as for `values` or `findings` |
+| `filtered` | refs are exactly the rows `filter_results` returned this turn, and there is at least one | the filter applied, then each row, as for `values` or `findings` |
 | `no_match` | `filter_results` ran this turn and returned no row | "No <filter> in the previous result." |
 | `nothing_to_filter` | the conversation has no current result set | "There is no previous result to filter." |
 | `cannot_answer` | always | the stop reason from state: missing data, step limit, refused step, unknown or ambiguous applicant, out of scope |
@@ -160,8 +166,8 @@ class ChatModel(Protocol):
 
 Fake-model tests in #42 and #43 cover at least:
 
-- switch: "now review pack-11" binds pack-11; "review pack-10, not pack-11", "don't switch to pack-11", a shared business name and an unknown `pack-99` are refused with no model call and no tool run;
-- freshness: answering "review pack-10" again with the previous turn's findings, without running `review`, is refused; a follow-up through `filter_results` is accepted;
+- switch: "now review pack-11" binds pack-11; "review pack-10, not pack-11", "don't switch to pack-11", "skip pack-11", "compare with pack-11", "now review Unknown Farm", a shared business name and an unknown `pack-99` are refused with no model call and no tool run, and the binding is unchanged;
+- freshness: on a second "review pack-10", answering with the previous turn's findings without running `review` is refused, and so is `filter_results`, with or without parameters; on a follow-up "only the hectares ones", `filter_results(type="hectares")` is accepted and `filter_results(type="permit")` is refused;
 - the answer refusals and farm binding listed in #42.
 
 ## Dependencies
@@ -173,7 +179,7 @@ Fake-model tests in #42 and #43 cover at least:
 
 - Answers are rendered by code from intents and references; the model writes no answer text (approved for Sprint 4).
 - "propose" and "enough?" are one model call: the model either proposes a step or answers.
-- The applicant is resolved by code from the user's message, not by a model tool call.
+- The applicant is resolved by code from the user's message, not by a model tool call; only a switch request ("review ...", "switch to ...") can change it.
 - In-memory checkpointer until the API needs persistence.
 - Bank loans are read in-process; the MCP server comes later, around the same function.
 - Structured JSON output instead of native tool calls: one parsing and validation path for the fake and the real model.
