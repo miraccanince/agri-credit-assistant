@@ -6,8 +6,10 @@ taken as written. Unknown columns are ignored.
 
 from decimal import Decimal
 from pathlib import Path
+from zipfile import BadZipFile
 
 from openpyxl import load_workbook
+from openpyxl.utils.exceptions import InvalidFileException
 
 from agri_credit.extraction import record
 
@@ -35,7 +37,10 @@ def extract_animal_register(path: Path) -> list[dict]:
 
 
 def _extract(path: Path, columns: dict[str, str], total_field: str, total_column: str) -> list:
-    sheet = load_workbook(path).active
+    try:
+        sheet = load_workbook(path).active
+    except (BadZipFile, InvalidFileException) as error:
+        raise ValueError(f"{path.name}: not a readable workbook ({error})") from error
     records = []
 
     def add(field, cell):

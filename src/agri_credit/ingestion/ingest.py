@@ -38,8 +38,10 @@ def ingest_pack(db: sqlite3.Connection, folder: Path) -> bool:
     for name, extract in EXTRACTORS.items():
         try:
             extracted += extract(folder / name)
-        except (OSError, ValueError) as error:
-            errors.append(f"{name}: {error}")
+        except OSError as error:
+            errors.append(f"{name}: {error.strerror}")
+        except ValueError as error:  # an extractor names its file in the message
+            errors.append(str(error))
     records = list(enumerate(extracted, start=1))
     store.add_records(db, pack, records)
 

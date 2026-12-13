@@ -6,7 +6,13 @@ from agri_credit.ingestion.validation import rejection
 
 @pytest.mark.parametrize(
     ("field", "value"),
-    [("farm_id", "F-001"), ("parcel.hectares", "30.10"), ("animal.count", 0), ("total_eur", 5)],
+    [
+        ("farm_id", "F-001"),
+        ("parcel.hectares", "30.10"),
+        ("animal.count", 0),
+        ("animal.count", 2**63 - 1),
+        ("total_eur", 5),
+    ],
 )
 def test_values_of_their_type_pass(field, value):
     assert rejection(field, value) is None
@@ -22,6 +28,7 @@ def test_values_of_their_type_pass(field, value):
         ("parcel.hectares", 12.5, "two decimals"),
         ("animal.count", -1, "non-negative integer"),
         ("animal.count", True, "non-negative integer"),
+        ("animal.count", 2**63, "up to 9223372036854775807"),
         ("requested_amount_eur", "12,000", "non-negative integer"),
         ("colour", "red", "unknown field"),
     ],

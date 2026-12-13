@@ -1,12 +1,15 @@
 import json
 import shutil
 import sqlite3
+from dataclasses import replace
 
 import pytest
 from ingest_packs import main
 from openpyxl import load_workbook
 
+from agri_credit.synthetic.facts import generate_farm
 from agri_credit.synthetic.packs import GROUND_TRUTH, pack_folder
+from agri_credit.synthetic.pdf import application_form, write_application_form
 
 TABLES = (
     "extracted_records",
@@ -160,3 +163,52 @@ def test_a_farm_id_mismatch_rejects_the_pack_but_keeps_its_records(one_pack, tmp
     assert count(db, "SELECT COUNT(*) FROM packs") == 0
     assert count(db, "SELECT COUNT(*) FROM farms") == 0
     assert count(db, "SELECT COUNT(*) FROM extracted_records") > 0
+
+
+@pytest.fixture
+def two_packs(sets, tmp_path):
+    """A set with pack-01 and pack-02, to break pack-01 and check pack-02 still goes in."""
+    folder = tmp_path / "set"
+    for number in (1, 2):
+        shutil.copytree(pack_folder(sets[1], number), pack_folder(folder, number))
+    return folder
+
+
+def test_an_unreadable_document_rejects_its_pack_and_the_batch_goes_on(two_packs, tmp_path):
+    (pack_folder(two_packs, 1) / "animal_register.xlsx").write_bytes(b"not a workbook")
+
+    db = ingest(two_packs, tmp_path)
+
+    rejections = db.execute("SELECT pack, seq, reason FROM rejections").fetchall()
+    assert len(rejections) == 1
+    pack, seq, reason = rejections[0]
+    assert (pack, seq) == ("pack-01", None)
+    assert reason.startswith("animal_register.xlsx: not a readable workbook")
+    files = "SELECT DISTINCT file FROM extracted_records WHERE pack = 'pack-01'"
+    assert {f for (f,) in db.execute(files)} == {
+        "application_form.pdf",
+        "permit.pdf",
+        "machinery_list.pdf",
+        "balance_sheet.pdf",
+        "parcel_list.xlsx",
+    }
+    assert db.execute("SELECT pack FROM packs").fetchall() == [("pack-02",)]
+
+
+def test_an_integer_too_large_for_sqlite_is_rejected_and_the_batch_goes_on(two_packs, tmp_path):
+    farm = generate_farm(42, 1)
+    form = replace(application_form(farm), stated_animals=10**19)
+    write_application_form(farm, form, pack_folder(two_packs, 1))
+
+    db = ingest(two_packs, tmp_path)
+
+    seq, reason = db.execute("SELECT seq, reason FROM rejections").fetchone()
+    assert reason.startswith("stated_animals: expected a non-negative integer up to")
+    raw = "SELECT locator, raw_value FROM extracted_records WHERE pack = 'pack-01' AND seq = ?"
+    locator, raw_value = db.execute(raw, (seq,)).fetchone()
+    assert json.loads(raw_value) == 10**19
+    assert json.loads(locator) == {"page": 1, "table": "summary", "row": 3, "column": "value"}
+    assert db.execute("SELECT stated_animals FROM farms WHERE farm_id = 'F-001'").fetchone() == (
+        None,
+    )
+    assert count(db, "SELECT COUNT(*) FROM packs") == 2
