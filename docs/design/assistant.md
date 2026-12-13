@@ -8,7 +8,9 @@ One graph run per user turn. The checkpointer keeps the state between turns of o
 
 ```mermaid
 flowchart TD
-    U[user turn] --> P[propose: model returns one action]
+    U[user turn] --> A{resolve applicant in code}
+    A -- unknown or ambiguous mention --> S
+    A -- bound --> P[propose: model returns one action]
     P --> V{validate in code}
     V -- tool step ok --> T[run tool]
     T --> P
@@ -19,6 +21,7 @@ flowchart TD
     S --> E
 ```
 
+- **resolve applicant** (code): reads the user message for applicant mentions and binds, keeps or refuses (see [farm binding](#farm-binding)). The model cannot change the applicant.
 - **propose** (model): returns one action, either a tool step or an answer. Choosing to answer is the model's "do I have enough?" decision, so propose and "enough?" are one model call.
 - **validate** (code): checks the action against the rules below. A refused action never reaches a tool or the user.
 - **run tool** (code): runs a read tool with the bound farm id and adds its rows to the current result set.
@@ -35,9 +38,9 @@ Set by code only, except `proposal`. The model sees the latest user message, the
 |---|---|
 | `messages` | user turns, as typed |
 | `farm` | bound applicant: `farm_id`, `pack`, `business_name`; null until resolved |
-| `result_set` | current set: `id` (`s1`, `s2`, ...), `farm_id`, `rows` by reference, `review` (completeness of the last review, or null) |
+| `result_set` | current set: `id` (`s1`, `s2`, ...), `farm_id`, `rows` by reference (each with the `turn` that produced it), `review` (the last review's finding refs, completeness and turn, or null) |
 | `next_set` | counter for result set ids, never reused within a conversation |
-| `turn` | this turn only: `steps` taken, `refusals` with reasons, `filtered` (refs from the filter tool, or null), `stop_reason` |
+| `turn` | this turn only: its number, `steps` taken, `refusals` with reasons, `fresh` (refs returned by tools this turn), `filtered` (refs from the filter tool, or null), `stop_reason` |
 | `proposal` | the model's last action, before validation |
 | `answer` | the rendered text of the turn |
 
@@ -54,11 +57,11 @@ A **row** is one fact with its sources:
 
 ## Tools
 
-Read-only, deterministic, over `packs.sqlite` and the set's `bank_records.sqlite`. Parameter schemas are closed: unknown parameters are refused. Every tool except `resolve_applicant` receives the bound farm id from state as a separate argument, never from the model.
+Read-only, deterministic, over `packs.sqlite` and the set's `bank_records.sqlite`. Parameter schemas are closed: unknown parameters are refused. Every model tool receives the bound farm id from state as a separate argument, never from the model. `resolve_applicant` is the same kind of function, but only the resolve node calls it; it is not in the model's catalogue.
 
 | Tool | Parameters | Returns |
 |---|---|---|
-| `resolve_applicant` | `query`: pack label, farm id or business name | the applicant row; or `unknown`; or `ambiguous` with the candidates |
+| `resolve_applicant` (code only) | the user message | the applicant mentions, each resolved to farm ids (see [farm binding](#farm-binding)) |
 | `farm_facts` | none | form values: business name, register id, requested amount, stated hectares, stated animals |
 | `list_values` | `entity`: `parcels`, `animals`, `machinery_items`, `declared_loans` or `totals` | one row per stored value |
 | `bank_loans` | none | the bank loans of the bound farm id only |
@@ -76,33 +79,51 @@ A tool step is refused, with the reason, when:
 1. the tool is not in the catalogue;
 2. a parameter is unknown, missing or of the wrong type, or a value is outside its enumeration;
 3. it carries a farm id or pack parameter (reason: "the applicant is bound by the conversation");
-4. it is not `resolve_applicant` and no applicant is bound;
-5. it is `resolve_applicant` and `query` does not appear in the latest user message (case-insensitive): the applicant changes only when the user names one;
-6. it would exceed `MAX_STEPS`.
+4. no applicant is bound;
+5. it would exceed `MAX_STEPS`.
 
 An action that is neither a valid tool step nor an answer is refused (reason: "not an action"). This includes invalid JSON.
 
 ## Farm binding
 
-- `resolve_applicant` with a unique match binds `farm` and starts a new result set with a new id. Rows of earlier sets stay in the checkpoint but can no longer be cited.
-- Every other tool runs for `farm.farm_id`. A call for another farm cannot be expressed, and rule 3 refuses one that tries.
-- Bank rows are read for the bound farm id only, as in [the data boundary](extraction.md#data-boundary).
+The applicant is chosen by code from the user's message, before the model runs. A **mention** is, case-insensitively and as a whole word:
+
+- a pack label (`pack-07`) or farm id (`F-007`) pattern; or
+- a full stored business name, longest names first, so a name inside a longer one is not counted twice.
+
+Each mention resolves to the farm ids it names: none (unknown), one, or several (a business name that several farms share). The resolve node then:
+
+| Message | Result |
+|---|---|
+| no mention | keep the bound applicant (a follow-up) |
+| mentions of exactly one farm, no negation word | bind it; if it differs from the bound farm, start a new result set |
+| mentions of two or more farms ("review pack-10, not pack-11") | refused: ambiguous |
+| a mention and a negation word (`not`, `no`, `don't`, `without`, `except`, `instead`) | refused: ambiguous |
+| a business name shared by several farms | refused: ambiguous, the answer lists their pack labels |
+| a pack or farm id pattern that is not stored | refused: unknown |
+
+- A refused switch ends the turn at once with `cannot_answer` (unknown or ambiguous applicant). The model is not called, no tool runs, and nothing about the previously bound farm is read or answered in that turn. The binding stays as it was.
+- The rule is deliberately strict: a message that might be a switch but is not clearly one is refused and the user is asked to name one applicant, rather than guessed.
+- Every model tool runs for `farm.farm_id`. A call for another farm cannot be expressed, and validation rule 3 refuses one that tries. Bank rows are read for the bound farm id only, as in [the data boundary](extraction.md#data-boundary).
+- Every rendered answer starts with the bound applicant (business name, farm id, pack), so the user sees which farm it is about. A business name that is not stored is not a mention, and this header shows that the answer is still about the bound farm.
 
 ## Answers
 
 The model answers with `{"intent": ..., "refs": [...]}` and no text. Code checks the intent's condition and renders the answer from fixed phrases, with each row's values and sources taken from the stored row. The user reads no model-written text, so a value cannot be swapped, take another row's source, or be claimed without a result.
 
+**Freshness:** every ref in an answer must be in `turn.fresh`, the refs that a tool returned in this turn. A new question therefore needs a tool run in this turn; saved results reach an answer only through `filter_results`, which returns saved refs as an explicit follow-up.
+
 | Intent | Valid only when | Renders |
 |---|---|---|
-| `findings` | the current set has a review, refs are exactly its findings (none left out, none added), and the review has findings or is `partial` | each finding with values, difference, tolerance and sources; for a partial review, each skipped check and reason |
-| `no_findings` | the current set has a `complete` review with no findings | "Review of <business> (<farm id>) complete: no findings." |
-| `values` | refs are rows of the current set | each row with its value and sources |
+| `findings` | `review` ran this turn, refs are exactly its findings (none left out, none added), and the review has findings or is `partial` | each finding with values, difference, tolerance and sources; for a partial review, each skipped check and reason |
+| `no_findings` | `review` ran this turn and is `complete` with no findings | "Review of <business> (<farm id>) complete: no findings." |
+| `values` | refs were returned this turn by `farm_facts`, `list_values` or `bank_loans` | each row with its value and sources |
 | `filtered` | refs are exactly the rows `filter_results` returned this turn, and there is at least one | each row, as for `values` or `findings` |
 | `no_match` | `filter_results` ran this turn and returned no row | "No <filter> in the previous result." |
 | `nothing_to_filter` | the conversation has no current result set | "There is no previous result to filter." |
 | `cannot_answer` | always | the stop reason from state: missing data, step limit, refused step, unknown or ambiguous applicant, out of scope |
 
-- An intent not in this list, a recommendation or decision of any kind, free text, or a ref that is not in the current result set is refused.
+- An intent not in this list, a recommendation or decision of any kind, free text, a ref that is not in the current result set, or a ref that is not fresh this turn is refused.
 - Reference ids carry their result set (`s2.r4`). A ref from an earlier set is refused, even if it was valid earlier in the conversation.
 - Phrases and number formats are fixed in code: values as stored (hectares two-decimal, money and counts as integers).
 
@@ -112,6 +133,7 @@ Free model wording is deferred to after the conversation dataset has a wording c
 
 - LangGraph checkpointer keyed by conversation id (`thread_id`). It stores the state above after every node.
 - `InMemorySaver` for this sprint: the terminal command runs one conversation per process, and tests need no files. A persistent saver comes with the API.
+- Saved rows are used only for explicit follow-ups, through `filter_results`; a new question runs its tools again (see freshness under [answers](#answers)).
 - A follow-up refers to the current result set. "Only the hectares ones" becomes `filter_results(type="hectares")`, and the answer cites the filtered refs, so the model never recounts or retypes rows.
 - Two conversation ids share nothing.
 
@@ -122,7 +144,7 @@ class ChatModel(Protocol):
     def next_action(self, context: dict) -> str: ...  # one JSON action
 ```
 
-- `context` holds the latest user message, the tool catalogue, the bound applicant, the current rows and the last refusal reason. The model returns one JSON action; code parses and validates it.
+- `context` holds the latest user message, the tool catalogue, the bound applicant, the current rows (marked fresh or saved) and the last refusal reason. The model returns one JSON action; code parses and validates it.
 - **Fake model:** replays a script file of actions, a list per turn (`FAKE_MODEL_SCRIPT`). Running out of script is an error. It tests the loop, validation and rendering, not answer quality.
 - **Ollama:** one `POST /api/chat` per action with `format` set to the action JSON schema (structured output), `stream` off. Model and host from config. Called through the standard library (`urllib`), so no client dependency.
 
@@ -134,6 +156,14 @@ class ChatModel(Protocol):
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server |
 | `MAX_STEPS` | `6` | tool steps per turn |
 
+## Tests this contract requires
+
+Fake-model tests in #42 and #43 cover at least:
+
+- switch: "now review pack-11" binds pack-11; "review pack-10, not pack-11", "don't switch to pack-11", a shared business name and an unknown `pack-99` are refused with no model call and no tool run;
+- freshness: answering "review pack-10" again with the previous turn's findings, without running `review`, is refused; a follow-up through `filter_results` is accepted;
+- the answer refusals and farm binding listed in #42.
+
 ## Dependencies
 
 - `langgraph`: the state graph, conditional edges and checkpointer. A plain loop could run these nodes, but the checkpointer per conversation, and later the approval interrupt and per-node tracing, would have to be built by hand. Whether the loop beats a single-plan workflow is measured on the conversation set (M4 and M5), not assumed.
@@ -143,6 +173,7 @@ class ChatModel(Protocol):
 
 - Answers are rendered by code from intents and references; the model writes no answer text (approved for Sprint 4).
 - "propose" and "enough?" are one model call: the model either proposes a step or answers.
+- The applicant is resolved by code from the user's message, not by a model tool call.
 - In-memory checkpointer until the API needs persistence.
 - Bank loans are read in-process; the MCP server comes later, around the same function.
 - Structured JSON output instead of native tool calls: one parsing and validation path for the fake and the real model.
