@@ -27,13 +27,26 @@ uv run --locked python scripts/ingest_packs.py --set data/generated/seed-42 --db
 
 Extracts the PDF and Excel documents of every pack, validates the values and writes them with their sources to a new SQLite file. `--db` must not exist yet. Rejected values and packs are stored in the `rejections` table, not dropped. Ground truth and shared files are not read. Tables: [extraction, ingestion and scoring](docs/design/extraction.md#sqlite-schema).
 
+## Rule checks (step 2)
+
+```sh
+uv run --locked python scripts/run_rules.py --set data/generated/seed-42 --db results/packs.sqlite --out results/findings.json
+```
+
+Runs the five inconsistency checks (`hectares`, `machinery`, `animal_count`, `permit`, `undisclosed_loan`) on the ingested values in `--db` and writes the findings to `--out` as a JSON list, sorted by pack and type. Each finding gives the compared values, the difference, the tolerance and the source of every value. Bank loans are read from the set's `bank_records.sqlite` for each ingested farm id only; ground truth is not read. Tolerances and output: [findings](docs/design/extraction.md#findings).
+
 ## Evaluation (step 3)
 
 ```sh
-uv run --locked python scripts/evaluate.py --set data/generated/seed-42 --db results/packs.sqlite --out results/seed-42
+uv run --locked python scripts/evaluate.py --set data/generated/seed-42 --db results/packs.sqlite --findings results/findings.json --out results/seed-42
 ```
 
-Scores the extracted records in `--db` against each pack's ground truth and writes `extraction_report.json` and `extraction_report.md` to `--out`. Reported per document type and in total: correct, wrong value, missed, unmatched and duplicate counts, rejected records and packs, coverage and value accuracy. A ratio with no expected values is reported as undefined. The report lists the seed and the commands that produced it. Scoring rules: [extraction scoring](docs/design/extraction.md#scoring-extraction).
+Scores the extracted records in `--db` and the findings in `--findings` against each pack's ground truth. Writes to `--out`:
+
+- `extraction_report.json` and `.md`: per document type and in total, correct, wrong value, missed, unmatched and duplicate counts, rejected records and packs, coverage and value accuracy. Rules: [extraction scoring](docs/design/extraction.md#scoring-extraction).
+- `findings_report.json` and `.md`: recall per type, false alarms per pack with the near-miss subset (clean packs and packs with findings apart), duplicates, source correctness and value mismatches. Rules: [finding scoring](docs/design/extraction.md#scoring-findings).
+
+A ratio with no data is reported as undefined. Each report lists the seed and the commands that produced it.
 
 ## Tests and lint
 
