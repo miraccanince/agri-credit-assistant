@@ -24,7 +24,7 @@ Run in this order over one generated set (`data/generated/seed-<seed>/`).
 |---|---|---|
 | 1 | `scripts/ingest_packs.py --set DIR --db PATH` | `packs.sqlite`: extracted values with sources and relationships |
 | 2 | `scripts/run_rules.py --set DIR --db PATH --out FILE` | `findings.json` |
-| 3 | `scripts/evaluate.py --set DIR --db PATH --findings FILE --out DIR` | extraction and finding reports (JSON and Markdown) |
+| 3 | `scripts/evaluate.py --set DIR --db PATH --findings FILE --out DIR` | `extraction_report` and `findings_report`, each as JSON and Markdown |
 
 ## Data boundary
 
@@ -64,7 +64,7 @@ Extraction returns a list of records per document, without interpretation:
 `packs.sqlite` holds two layers.
 
 - **Raw extraction output:** `extracted_records` keeps every record each extractor returned, in output order, before validation. `rejections` keeps what validation refused. Command 3 scores extraction from these tables only, so validation cannot change the measured score.
-- **Curated rows for the rules:** entity tables hold the validated values; `value_sources` holds one row per stored value with its source. Command 2 reads only this layer.
+- **Curated rows for the rules:** entity tables hold the validated values; `value_sources` holds one row per stored value with its source. Command 2 reads only this layer, plus the rejected declared loan ids that tell it the declarations are incomplete.
 
 | Table | Columns | Key |
 |---|---|---|
@@ -107,6 +107,9 @@ The rule checks apply the [inconsistency catalogue](synthetic-data.md#inconsiste
 ```
 
 `values`, `difference` and `tolerance` follow the `planted` conventions of the synthetic data. Bank sources use the SQLite locator (`table`, `key`, `column`).
+- `findings.json` is a JSON list. An `undisclosed_loan` finding lists every missing bank loan id in `values`, with one bank source each and the form's declared-loans table as the last source.
+- A check runs only when both its values are in the curated tables. A value that was rejected or not extracted gives no finding for that check.
+- `undisclosed_loan` runs only when no declared loan id of the pack was rejected (from `rejections` joined with `extracted_records`): the stored declarations are then complete. A valid empty declared-loans table is complete.
 
 ## Scoring: extraction
 

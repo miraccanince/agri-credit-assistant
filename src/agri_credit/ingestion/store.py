@@ -54,6 +54,13 @@ def create(path: Path) -> sqlite3.Connection:
     return connection
 
 
+def read_only(path: Path) -> sqlite3.Connection:
+    """Open an existing SQLite file read-only; the encoded URI keeps any path literal."""
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    return sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+
+
 def locator(source: dict) -> str:
     """The source without its file, as JSON with sorted keys."""
     return json.dumps({k: v for k, v in source.items() if k != "file"}, sort_keys=True)

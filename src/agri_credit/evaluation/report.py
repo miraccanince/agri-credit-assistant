@@ -1,14 +1,16 @@
-"""Command 3: the extraction report, as JSON and a Markdown summary.
+"""Command 3: the extraction and finding reports, each as JSON and a Markdown summary.
 
-Reads `packs.sqlite` (extracted records and rejections only) and each pack's `ground_truth.json`.
+Reads `packs.sqlite` (extracted records and rejections only), the findings of command 2 and each
+pack's `ground_truth.json`.
 """
 
 import json
-import sqlite3
 from collections import Counter
 from pathlib import Path
 
 from agri_credit.evaluation.extraction import score_pack, summary
+from agri_credit.evaluation.findings import score
+from agri_credit.ingestion.store import read_only
 
 GROUND_TRUTH = "ground_truth.json"
 SCORED_SUFFIXES = (".pdf", ".xlsx")
@@ -16,10 +18,11 @@ TEMPLATE_NOTE = (
     "The documents come from one template per type. "
     "A high extraction score says nothing about other layouts."
 )
+SECTIONS = ("extraction", "findings")
 
 
-def extraction_report(set_folder: Path, db_path: Path) -> dict:
-    db = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)  # encoded path
+def evaluation_report(set_folder: Path, db_path: Path, findings: list[dict]) -> dict:
+    db = read_only(db_path)
     truths = {
         p.parent.name: json.loads(p.read_text()) for p in set_folder.glob(f"packs/*/{GROUND_TRUTH}")
     }
@@ -80,21 +83,26 @@ def extraction_report(set_folder: Path, db_path: Path) -> dict:
             "rejected_records": rejected_records,
             "rejected_packs": rejected_packs,
         },
+        "findings": score(truths, findings),
     }
 
 
-def write(report: dict, out: Path) -> tuple[Path, Path]:
+def write(report: dict, out: Path) -> list[Path]:
+    """`<section>_report.json` (the report without the other section) and `.md`, per section."""
     out.mkdir(parents=True, exist_ok=True)
-    json_path, md_path = out / "extraction_report.json", out / "extraction_report.md"
-    json_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    md_path.write_text(markdown(report), encoding="utf-8")
-    return json_path, md_path
+    paths = []
+    for section, render in (("extraction", extraction_markdown), ("findings", findings_markdown)):
+        part = {k: v for k, v in report.items() if k == section or k not in SECTIONS}
+        json_path, md_path = out / f"{section}_report.json", out / f"{section}_report.md"
+        json_path.write_text(json.dumps(part, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        md_path.write_text(render(report), encoding="utf-8")
+        paths += [json_path, md_path]
+    return paths
 
 
-def markdown(report: dict) -> str:
-    extraction = report["extraction"]
-    lines = [
-        "# Extraction report",
+def header(title: str, report: dict) -> list[str]:
+    return [
+        f"# {title}",
         "",
         f"Seed: {report['seed']}",
         "",
@@ -104,6 +112,13 @@ def markdown(report: dict) -> str:
         "",
         report["note"],
         "",
+    ]
+
+
+def extraction_markdown(report: dict) -> str:
+    extraction = report["extraction"]
+    lines = [
+        *header("Extraction report", report),
         "| Document | Expected | Correct | Wrong value | Missed | Unmatched | Duplicate "
         "| Rejected records | Coverage | Value accuracy |",
         "|---|---|---|---|---|---|---|---|---|---|",
@@ -146,3 +161,47 @@ def percent(numerator: int, denominator: int) -> str:
         return "undefined"
     hundredths = numerator * 10_000 // denominator
     return f"{hundredths // 100}.{hundredths % 100:02d} %"
+
+
+def findings_markdown(report: dict) -> str:
+    findings = report["findings"]
+    lines = [
+        *header("Findings report", report),
+        "| Type | Planted | Found | Recall |",
+        "|---|---|---|---|",
+    ]
+    for name, r in findings["recall"].items():
+        lines.append(
+            f"| {name} | {r['planted']} | {r['found']} | {percent(r['found'], r['planted'])} |"
+        )
+    alarms = findings["false_alarms"]
+    lines += [
+        "",
+        "False alarms (the near-miss subset is part of the count):",
+        "",
+        "| Pack | Clean | False alarms | Of which near-miss |",
+        "|---|---|---|---|",
+    ]
+    for pack, a in alarms["per_pack"].items():
+        clean = "yes" if a["clean"] else "no"
+        lines.append(f"| {pack} | {clean} | {a['false_alarms']} | {a['near_miss']} |")
+    for label, key in (
+        ("Clean packs", "clean_packs"),
+        ("Packs with findings", "packs_with_findings"),
+        ("Total", "total"),
+    ):
+        lines.append(f"| {label} | | {alarms[key]['false_alarms']} | {alarms[key]['near_miss']} |")
+    true_positives = findings["true_positives"]
+    correct_sources = true_positives - len(findings["issues"]["source_errors"])
+    lines += [
+        "",
+        f"True positives: {true_positives}",
+        f"Duplicates: {findings['duplicates']}",
+        f"Source correctness: {percent(correct_sources, true_positives)} "
+        f"({correct_sources} of {true_positives})",
+        f"Value mismatches: {findings['value_mismatches']}",
+        "",
+        "Percentages are truncated, not rounded. Details in the JSON report.",
+        "",
+    ]
+    return "\n".join(lines)
