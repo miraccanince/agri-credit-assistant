@@ -27,6 +27,14 @@ uv run --locked python scripts/ingest_packs.py --set data/generated/seed-42 --db
 
 Extracts the PDF and Excel documents of every pack, validates the values and writes them with their sources to a new SQLite file. `--db` must not exist yet. Rejected values and packs are stored in the `rejections` table, not dropped. Ground truth and shared files are not read. Tables: [extraction, ingestion and scoring](docs/design/extraction.md#sqlite-schema).
 
+## Evaluation (step 3)
+
+```sh
+uv run --locked python scripts/evaluate.py --set data/generated/seed-42 --db results/packs.sqlite --out results/seed-42
+```
+
+Scores the extracted records in `--db` against each pack's ground truth and writes `extraction_report.json` and `extraction_report.md` to `--out`. Reported per document type and in total: correct, wrong value, missed, unmatched and duplicate counts, rejected records and packs, coverage and value accuracy. A ratio with no expected values is reported as undefined. The report lists the seed and the commands that produced it. Scoring rules: [extraction scoring](docs/design/extraction.md#scoring-extraction).
+
 ## Tests and lint
 
 ```sh
