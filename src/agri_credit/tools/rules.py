@@ -69,43 +69,61 @@ def undisclosed_loan(bank_ids: list[str], declared_ids: set[str]) -> dict | None
     }
 
 
-def bank_loan_source(loan_id: str) -> dict:
-    return {"file": BANK_RECORDS, "table": "loans", "key": loan_id, "column": "loan_id"}
+def bank_loan_source(loan_id: str, column: str = "loan_id") -> dict:
+    return {"file": BANK_RECORDS, "table": "loans", "key": loan_id, "column": column}
+
+
+# Stored inputs of the value checks: name -> (entity, key after the farm id, field).
+INPUTS = {
+    "farms.stated_hectares": ("farms", [], "stated_hectares"),
+    "farms.stated_animals": ("farms", [], "stated_animals"),
+    "balance_sheets.machinery_value_eur": ("balance_sheets", [], "machinery_value_eur"),
+    "permits.max_animals": ("permits", [], "max_animals"),
+    **{
+        name: ("totals", [name], "value")
+        for name in (
+            "parcel_list.total_hectares",
+            "animal_register.total_animals",
+            "machinery_list.total_eur",
+        )
+    },
+}
+VALUE_CHECKS = [
+    (hectares, "farms.stated_hectares", "parcel_list.total_hectares"),
+    (machinery, "machinery_list.total_eur", "balance_sheets.machinery_value_eur"),
+    (animal_count, "farms.stated_animals", "animal_register.total_animals"),
+    (permit, "animal_register.total_animals", "permits.max_animals"),
+]
 
 
 def run(db: sqlite3.Connection, bank: sqlite3.Connection) -> list[dict]:
     """Findings of every ingested pack, sorted by pack and type."""
     findings = []
     for pack, farm_id in db.execute("SELECT pack, farm_id FROM packs ORDER BY pack").fetchall():
-        for finding in pack_findings(db, bank, pack, farm_id):
+        for finding in pack_review(db, bank, pack, farm_id)["findings"]:
             findings.append({"pack": pack, "farm_id": farm_id, **finding})
     return sorted(findings, key=lambda f: (f["pack"], f["type"]))
 
 
-def pack_findings(
-    db: sqlite3.Connection, bank: sqlite3.Connection, pack: str, farm_id: str
-) -> list[dict]:
-    def total(name: str) -> Value | None:
-        return _value(db, "totals", [farm_id, name], "value")
-
-    form_hectares = _value(db, "farms", [farm_id], "stated_hectares")
-    form_animals = _value(db, "farms", [farm_id], "stated_animals")
-    machinery_value = _value(db, "balance_sheets", [farm_id], "machinery_value_eur")
-    permit_max = _value(db, "permits", [farm_id], "max_animals")
-    parcel_total = total("parcel_list.total_hectares")
-    animal_total = total("animal_register.total_animals")
-    machinery_total = total("machinery_list.total_eur")
-
-    checks = [
-        (hectares, form_hectares, parcel_total),
-        (machinery, machinery_total, machinery_value),
-        (animal_count, form_animals, animal_total),
-        (permit, animal_total, permit_max),
-    ]
-    results = [check(a, b) for check, a, b in checks if a is not None and b is not None]
+def pack_review(db: sqlite3.Connection, bank: sqlite3.Connection, pack: str, farm_id: str) -> dict:
+    """Findings of one pack, sorted by type, and each check that did not run with its reason."""
+    values = {
+        name: stored_value(db, entity, [farm_id, *key], field)
+        for name, (entity, key, field) in INPUTS.items()
+    }
+    findings, skipped = [], []
+    for check, *names in VALUE_CHECKS:
+        absent = [name for name in names if values[name] is None]
+        if absent:
+            skipped.append({"check": check.__name__, "reason": f"not stored: {', '.join(absent)}"})
+        else:
+            findings.append(check(*(values[name] for name in names)))
     if declared_ids_complete(db, pack):
-        results.append(loan_check(db, bank, farm_id))
-    return [r for r in results if r is not None]
+        findings.append(loan_check(db, bank, farm_id))
+    else:
+        skipped.append({"check": "undisclosed_loan", "reason": "a declared loan id was rejected"})
+    found = sorted((f for f in findings if f is not None), key=lambda f: f["type"])
+    return {"findings": found, "skipped": skipped}
 
 
 def declared_ids_complete(db: sqlite3.Connection, pack: str) -> bool:
@@ -132,7 +150,7 @@ def loan_check(db: sqlite3.Connection, bank: sqlite3.Connection, farm_id: str) -
     return undisclosed_loan(bank_ids, declared)
 
 
-def _value(db: sqlite3.Connection, entity: str, key: list, field: str) -> Value | None:
+def stored_value(db: sqlite3.Connection, entity: str, key: list, field: str) -> Value | None:
     """A curated value with its source, or None when it was not stored."""
     where = " AND ".join(f"{column} = ?" for column in KEYS[entity])
     row = db.execute(f"SELECT {field} FROM {entity} WHERE {where}", key).fetchone()

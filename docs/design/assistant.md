@@ -73,6 +73,7 @@ Read-only, deterministic, over `packs.sqlite` and the set's `bank_records.sqlite
 
 - **Review completeness:** `complete` when all five checks ran. `partial` otherwise, with each skipped check and its reason: a value not stored (rejected or not extracted) or incomplete loan declarations ([findings](extraction.md#findings)). A complete review with no findings and a partial review with no findings are different results.
 - **Missing data:** a value that is not stored is reported as missing with the field name, never as an empty success.
+- **Return shape** (`src/agri_credit/tools/read.py`): `farm_facts`, `list_values` and `bank_loans` return `rows` and `missing`; `review` returns `rows`, `completeness` and `skipped` (`check`, `reason`). A value row's `data` is `entity`, `key`, `field`, `value`; a loan row's is the bank columns; a finding row's is `type`, `values`, `difference`, `tolerance`. A `missing` entry has the extracted `field`, the `reason` and, when it was rejected, its `source`; an expected form value or total that was never extracted has `file` and the reason `not extracted`. Rows carry no `ref`; the loop adds refs when it puts rows into the result set.
 
 ## Validation
 
