@@ -96,12 +96,13 @@ def farm_facts(db: sqlite3.Connection, farm_id: str) -> dict:
             absent.append(field)
         else:
             rows.append(_value_row("farms", [farm_id], field, value))
-    missing = _missing(db, farm_id, "farms", absent)
-    return {"rows": rows, "missing": missing}
+    expected = [(APPLICATION_FORM, name) for name, c in FARM_COLUMNS.items() if c in absent]
+    return {"rows": rows, "missing": _missing(db, farm_id, "farms", expected)}
 
 
 def list_values(db: sqlite3.Connection, farm_id: str, entity: str) -> dict:
-    """One row per stored value of an entity of the farm, and its rejected values."""
+    """One row per stored value of an entity of the farm, its rejected values and, for
+    totals, each expected total that was not extracted."""
     if entity not in ENTITIES:
         raise ValueError(f"unknown entity {entity!r}; expected one of {', '.join(ENTITIES)}")
     rows = []
@@ -112,7 +113,11 @@ def list_values(db: sqlite3.Connection, farm_id: str, entity: str) -> dict:
     ).fetchall():
         key = json.loads(key)
         rows.append(_value_row(entity, key, field, stored_value(db, entity, key, field)))
-    return {"rows": rows, "missing": _missing(db, farm_id, entity, [])}
+    absent = []
+    if entity == "totals":
+        stored = {row["data"]["key"][1] for row in rows}
+        absent = [extracted for extracted, name in TOTAL_NAMES.items() if name not in stored]
+    return {"rows": rows, "missing": _missing(db, farm_id, entity, absent)}
 
 
 def bank_loans(bank: sqlite3.Connection, farm_id: str) -> dict:
@@ -148,11 +153,13 @@ def _value_row(entity: str, key: list, field: str, value) -> dict:
     return {"kind": "value", "data": data, "sources": [value.source]}
 
 
-def _missing(db: sqlite3.Connection, farm_id: str, entity: str, absent: list[str]) -> list[dict]:
-    """Rejected values of the entity with their reason and source; `absent` farm fields
-    that were not stored and not rejected are reported as not extracted."""
+def _missing(
+    db: sqlite3.Connection, farm_id: str, entity: str, absent: list[tuple[str, str]]
+) -> list[dict]:
+    """Rejected values of the entity with their reason and source, then each `absent`
+    `(file, field)` that was not rejected, as not extracted."""
     extracted = _EXTRACTED[entity]
-    missing = []
+    missing, rejected = [], set()
     for field, file, locator, reason in db.execute(
         "SELECT e.field, e.file, e.locator, r.reason FROM rejections r "
         "JOIN extracted_records e USING (pack, seq) WHERE r.pack = ? ORDER BY e.seq",
@@ -161,11 +168,12 @@ def _missing(db: sqlite3.Connection, farm_id: str, entity: str, absent: list[str
         if (file, field) in extracted or (None, field) in extracted:
             source = {"file": file, **json.loads(locator)}
             missing.append({"field": field, "reason": reason, "source": source})
-    rejected = {m["field"] for m in missing}
-    for column in absent:
-        names = [name for name, c in FARM_COLUMNS.items() if c == column]
-        if not rejected.intersection(names):
-            missing.append({"field": column, "reason": "not extracted"})
+            rejected.add((file, field))
+    missing += [
+        {"field": field, "reason": "not extracted", "file": file}
+        for file, field in absent
+        if (file, field) not in rejected
+    ]
     return missing
 
 

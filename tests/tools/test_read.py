@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from agri_credit.extraction.pdf import APPLICATION_FORM
+from agri_credit.extraction.pdf import APPLICATION_FORM, MACHINERY_LIST
 from agri_credit.ingestion import ingest as ingestion
 from agri_credit.ingestion.store import SCHEMA, read_only
 from agri_credit.tools import rules
@@ -17,14 +17,16 @@ from agri_credit.tools.read import (
 )
 
 BLANKED = ("loan.id", "stated_hectares")  # first record of each, in pack-03's form
+TOTAL = "total_eur"  # machinery list total: blanked in pack-03, not extracted in pack-10
 
 
 @pytest.fixture(scope="module")
 def stores(sets, tmp_path_factory):
-    """The seed 42 blind set ingested as generated, and with BLANKED values of pack-03."""
+    """The seed 42 blind set ingested as generated, and with BLANKED values and TOTAL changed."""
     _, blind = sets
     root = tmp_path_factory.mktemp("read")
     extract_form = ingestion.EXTRACTORS[APPLICATION_FORM]
+    extract_machinery = ingestion.EXTRACTORS[MACHINERY_LIST]
 
     def blank_pack_03(path):
         records = extract_form(path)
@@ -33,9 +35,19 @@ def stores(sets, tmp_path_factory):
                 next(r for r in records if r["field"] == field)["value"] = ""
         return records
 
+    def change_machinery_total(path):
+        records = extract_machinery(path)
+        total = next(r for r in records if r["field"] == TOTAL)
+        if path.parent.name == "pack-03":
+            total["value"] = ""
+        elif path.parent.name == "pack-10":
+            records.remove(total)
+        return records
+
     ingestion.ingest_set(blind, root / "packs.sqlite")
     with pytest.MonkeyPatch.context() as patch:
         patch.setitem(ingestion.EXTRACTORS, APPLICATION_FORM, blank_pack_03)
+        patch.setitem(ingestion.EXTRACTORS, MACHINERY_LIST, change_machinery_total)
         ingestion.ingest_set(blind, root / "blanked.sqlite")
     bank = read_only(blind / rules.BANK_RECORDS)
     yield read_only(root / "packs.sqlite"), read_only(root / "blanked.sqlite"), bank
@@ -160,10 +172,15 @@ def test_rejected_values_are_missing_with_reason_and_make_the_review_partial(sto
     assert loans[1]["reason"] == "declared_loans row has no valid loan_id"
     assert all(m["reason"] and is_source(m["source"]) for m in facts["missing"] + loans)
 
+    totals = list_values(db, farm_id, "totals")["missing"]
+    assert [(m["field"], m["source"]["file"]) for m in totals] == [(TOTAL, MACHINERY_LIST)]
+    assert totals[0]["reason"] and "file" not in totals[0]  # rejected: reported once, with source
+
     result = review(db, bank, farm_id)
     assert result["completeness"] == "partial"
     assert result["skipped"] == [
         {"check": "hectares", "reason": "not stored: farms.stated_hectares"},
+        {"check": "machinery", "reason": "not stored: machinery_list.total_eur"},
         {"check": "undisclosed_loan", "reason": "a declared loan id was rejected"},
     ]
     assert {r["data"]["type"] for r in result["rows"]}.isdisjoint({"hectares", "undisclosed_loan"})
@@ -173,3 +190,19 @@ def test_a_tool_called_for_a_farm_that_is_not_ingested_raises(stores):
     db, _, bank = stores
     with pytest.raises(LookupError, match="F-999"):
         review(db, bank, "F-999")
+
+
+def test_a_total_that_was_never_extracted_is_missing_and_skips_its_check(stores):
+    _, db, bank = stores
+    totals = list_values(db, "F-010", "totals")
+    assert [r["data"]["key"][1] for r in totals["rows"]] == [
+        "parcel_list.total_hectares",
+        "animal_register.total_animals",
+    ]
+    not_extracted = {"field": TOTAL, "reason": "not extracted", "file": MACHINERY_LIST}
+    assert totals["missing"] == [not_extracted]
+    result = review(db, bank, "F-010")
+    assert result["completeness"] == "partial"
+    assert result["skipped"] == [
+        {"check": "machinery", "reason": "not stored: machinery_list.total_eur"}
+    ]
