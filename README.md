@@ -1,7 +1,7 @@
 # agri-credit-assistant
 
 Plan: [docs/roadmap.md](docs/roadmap.md).
-Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md).
+Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md).
 
 ## Setup
 
