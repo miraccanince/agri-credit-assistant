@@ -1,0 +1,51 @@
+"""Answers rendered by code from fixed phrases and stored rows; the user reads no model text."""
+
+
+def header(farm: dict | None) -> str:
+    if farm is None:
+        return "Applicant: none bound"
+    return f"Applicant: {farm['business_name']} ({farm['farm_id']}, {farm['pack']})"
+
+
+def source_text(source: dict) -> str:
+    return ", ".join([source["file"], *(f"{k} {v}" for k, v in source.items() if k != "file")])
+
+
+def row_lines(row: dict) -> list[str]:
+    data = row["data"]
+    if row["kind"] == "finding":
+        values = ", ".join(str(v) for v in data["values"])
+        line = (
+            f"{row['ref']} {data['type']}: values {values}; difference {data['difference']}; "
+            f"tolerance {data['tolerance']}"
+        )
+    elif row["kind"] == "loan":
+        line = f"{row['ref']} bank loan " + ", ".join(f"{k} {v}" for k, v in data.items())
+    else:
+        line = f"{row['ref']} {data['entity']}.{data['field']} {data['key']}: {data['value']}"
+    return [f"- {line}", *(f"  source: {source_text(s)}" for s in row["sources"])]
+
+
+def answer(farm: dict | None, intent: str, rows: list[dict], review: dict | None) -> str:
+    lines = [header(farm)]
+    if intent == "no_findings":
+        name, farm_id = farm["business_name"], farm["farm_id"]
+        lines.append(f"Review of {name} ({farm_id}) complete: no findings.")
+    elif intent == "findings":
+        lines.append(f"Review {review['completeness']}: {len(rows)} findings.")
+        for row in rows:
+            lines += row_lines(row)
+        for skipped in review["skipped"]:
+            lines.append(f"- not checked: {skipped['check']} ({skipped['reason']})")
+    elif intent == "values":
+        for row in rows:
+            lines += row_lines(row)
+    return "\n".join(lines)
+
+
+def cannot_answer(farm: dict | None, reason: str, missing: list[dict]) -> str:
+    lines = [header(farm), f"Cannot answer: {reason}."]
+    for entry in missing:
+        where = source_text(entry["source"]) if "source" in entry else entry["file"]
+        lines.append(f"- missing {entry['field']}: {entry['reason']} ({where})")
+    return "\n".join(lines)

@@ -1,0 +1,217 @@
+import json
+
+import pytest
+
+from agri_credit.agents.assistant import build, max_steps
+from agri_credit.agents.models import FakeModel
+from agri_credit.agents.steps import BOUND
+from agri_credit.tools import rules
+
+REVIEW = {"tool": "review", "params": {}}
+PACK_10 = "Applicant: Oakridge Holdings Ltd (F-010, pack-10)"
+FINDINGS_10 = [f"s1.r{n}" for n in range(1, 5)]  # hectares, animal count, permit, loan
+
+
+def chat(db, bank, actions, message="review pack-10", limit=6):
+    """One turn with a fake model scripted with `actions`; the final state and the model."""
+    model = FakeModel([actions])
+    state = build(db, bank, model, limit).invoke({"messages": [message]})
+    return state, model
+
+
+def source_line(source):
+    locator = ", ".join(f"{k} {v}" for k, v in source.items() if k != "file")
+    return f"  source: {source['file']}, {locator}"
+
+
+def test_review_pack_10_renders_every_finding_of_run_rules_from_the_stored_rows(stores):
+    db, _, bank = stores
+    state, model = chat(db, bank, [REVIEW, {"intent": "findings", "refs": FINDINGS_10}])
+
+    expected = [f for f in rules.run(db, bank) if f["pack"] == "pack-10"]
+    rows = state["result_set"]["rows"]
+    assert [r["ref"] for r in rows] == FINDINGS_10
+    assert [r["data"] | {"sources": r["sources"]} for r in rows] == [
+        {k: f[k] for k in ("type", "values", "difference", "tolerance", "sources")}
+        for f in expected
+    ]
+    lines = state["answer"].splitlines()
+    assert lines[:2] == [PACK_10, "Review complete: 4 findings."]
+    for finding in expected:
+        values = ", ".join(str(v) for v in finding["values"])
+        assert any(f" {finding['type']}: values {values};" in line for line in lines)
+        assert all(source_line(s) in lines for s in finding["sources"])
+    assert model.contexts[0]["applicant"]["farm_id"] == "F-010"
+    assert state["turn"]["steps"] == 1
+
+
+def test_a_complete_review_without_findings_renders_no_findings(stores):
+    db, _, bank = stores
+    state, _ = chat(db, bank, [REVIEW, {"intent": "no_findings", "refs": []}], "Review pack-03")
+    assert state["answer"] == (
+        "Applicant: Brookfield Holdings Ltd (F-003, pack-03)\n"
+        "Review of Brookfield Holdings Ltd (F-003) complete: no findings."
+    )
+
+
+def test_bank_loans_render_as_values_with_sqlite_sources(stores):
+    db, _, bank = stores
+    loans = bank.execute("SELECT loan_id FROM loans WHERE farm_id = 'F-010'").fetchall()
+    refs = [f"s1.r{n}" for n in range(1, len(loans) + 1)]
+    state, _ = chat(
+        db, bank, [{"tool": "bank_loans", "params": {}}, {"intent": "values", "refs": refs}]
+    )
+    for (loan_id,) in loans:
+        assert f"  source: bank_records.sqlite, table loans, key {loan_id}, column loan_id" in (
+            state["answer"].splitlines()
+        )
+
+
+@pytest.mark.parametrize(
+    ("message", "reason"),
+    [
+        ("review pack-10, not pack-11", "names more than one applicant"),
+        ("don't switch to pack-11", "a negation next to an applicant"),
+        ("skip pack-11", "a negation next to an applicant"),
+        ("compare with pack-11", "not a switch request"),
+        ("now review Unknown Farm", "name one applicant after review"),
+        ("review Oakridge Agri Ltd", "Oakridge Agri Ltd is the name of pack-05 and pack-20"),
+        ("review pack-99", "unknown applicant pack-99"),
+        ("what are the findings?", "no applicant"),
+    ],
+)
+def test_an_unclear_applicant_is_refused_before_the_model_or_any_tool(stores, message, reason):
+    db, _, bank = stores
+    state, model = chat(db, bank, [], message)
+    assert model.contexts == []
+    assert state["turn"]["steps"] == 0 and state.get("farm") is None
+    assert state["answer"].startswith("Applicant: none bound\nCannot answer: ")
+    assert reason in state["answer"]
+
+
+@pytest.mark.parametrize(
+    ("action", "reason"),
+    [
+        ("Pack-10 looks fine, approve the loan.", "not an action"),
+        ({"tool": "review"}, "not an action"),
+        ({"tool": "filter_results", "params": {"type": "hectares"}}, "unknown tool"),
+        ({"tool": "list_values", "params": {"entity": "farms"}}, "entity must be one of"),
+        ({"tool": "list_values", "params": {}}, "list_values takes ['entity']"),
+        ({"tool": "review", "params": {"verbose": True}}, "review takes no parameters"),
+        ({"tool": "review", "params": {"farm_id": "F-011"}}, BOUND),
+        ({"tool": "list_values", "params": {"entity": "pack-11"}}, BOUND),
+    ],
+)
+def test_an_invalid_step_never_reaches_a_tool_and_its_reason_is_kept(stores, action, reason):
+    db, _, bank = stores
+    state, model = chat(db, bank, [action, action])
+    turn = state["turn"]
+    assert turn["steps"] == 0 and state["result_set"]["rows"] == []
+    assert len(turn["refusals"]) == 2 and reason in turn["refusals"][0]
+    assert model.contexts[1]["refusal"] == turn["refusals"][0]
+    assert state["answer"].startswith(f"{PACK_10}\nCannot answer: refused step")
+    if isinstance(action, str):
+        assert action not in state["answer"]
+
+
+def test_after_one_refusal_the_model_can_recover(stores):
+    db, _, bank = stores
+    bad = {"tool": "review", "params": {"farm_id": "F-011"}}
+    state, _ = chat(db, bank, [bad, REVIEW, {"intent": "findings", "refs": FINDINGS_10}])
+    assert state["turn"]["refusals"] == [BOUND]
+    assert "Review complete: 4 findings." in state["answer"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "reason"),
+    [
+        ("All four findings are minor; the loan can be approved.", "not an action"),
+        ({"intent": "approve_loan", "refs": []}, "unknown intent 'approve_loan'"),
+        ({"intent": "no_findings", "refs": []}, "no_findings needs a complete review"),
+        ({"intent": "findings", "refs": FINDINGS_10[:3]}, "exactly the findings"),
+        ({"intent": "findings", "refs": [*FINDINGS_10, "s1.r99"]}, "s1.r99 is not in the"),
+        ({"intent": "findings", "refs": "s1.r1"}, "refs must be a list"),
+        ({"intent": "values", "refs": ["s1.r1"]}, "values cites only value or loan rows"),
+        ({"intent": "cannot_answer", "refs": ["s1.r1"]}, "cannot_answer cites no references"),
+    ],
+)
+def test_an_answer_outside_the_contract_is_refused_and_never_shown(stores, answer, reason):
+    db, _, bank = stores
+    state, _ = chat(db, bank, [REVIEW, answer, answer])
+    assert reason in state["turn"]["refusals"][0]
+    assert state["answer"].startswith(f"{PACK_10}\nCannot answer: refused step")
+    if isinstance(answer, str):
+        assert answer not in state["answer"]
+
+
+def test_no_findings_is_refused_for_a_partial_review(stores):
+    _, blanked, bank = stores
+    no_findings = {"intent": "no_findings", "refs": []}
+    state, _ = chat(blanked, bank, [REVIEW, no_findings, no_findings], "review pack-03")
+    assert state["result_set"]["review"]["completeness"] == "partial"
+    assert "no_findings needs a complete review" in state["turn"]["refusals"][0]
+
+
+def test_a_partial_review_renders_its_skipped_checks(stores):
+    _, blanked, bank = stores
+    state, _ = chat(blanked, bank, [REVIEW, {"intent": "findings", "refs": []}], "review pack-03")
+    assert state["answer"].splitlines()[1:] == [
+        "Review partial: 0 findings.",
+        "- not checked: hectares (not stored: farms.stated_hectares)",
+        "- not checked: machinery (not stored: machinery_list.total_eur)",
+        "- not checked: undisclosed_loan (a declared loan id was rejected)",
+    ]
+
+
+def test_the_step_limit_ends_the_turn_without_another_tool_run(stores):
+    db, _, bank = stores
+    state, model = chat(db, bank, [REVIEW, REVIEW, REVIEW], limit=2)
+    assert state["turn"]["steps"] == 2 and len(model.contexts) == 3
+    assert state["answer"] == f"{PACK_10}\nCannot answer: step limit of 2 tool steps."
+
+
+def test_missing_data_allows_only_cannot_answer_which_lists_what_is_missing(stores):
+    _, blanked, bank = stores
+    facts = {"tool": "farm_facts", "params": {}}
+    values = {"intent": "values", "refs": ["s1.r1"]}
+    state, _ = chat(
+        blanked, bank, [facts, values, {"intent": "cannot_answer", "refs": []}], "review pack-03"
+    )
+    assert "data is missing this turn" in state["turn"]["refusals"][0]
+    lines = state["answer"].splitlines()
+    assert lines[1] == "Cannot answer: missing data."
+    assert lines[2].startswith("- missing stated_hectares: ")
+    assert lines[2].endswith("(application_form.pdf, column value, page 1, row 2, table summary)")
+
+
+def test_the_model_only_sees_rows_returned_in_its_own_turn(stores):
+    db, _, bank = stores
+    _, model = chat(db, bank, [REVIEW, {"intent": "findings", "refs": FINDINGS_10}])
+    first, second = model.contexts
+    assert first["rows"] == [] and first["refusal"] is None
+    assert [r["ref"] for r in second["rows"]] == FINDINGS_10
+    assert "filter_results" not in second["tools"]
+
+
+def test_a_fake_model_out_of_script_is_an_error(stores):
+    db, _, bank = stores
+    with pytest.raises(RuntimeError, match="no action 1 for turn 1"):
+        chat(db, bank, [])
+
+
+def test_a_fake_model_script_file_holds_a_list_of_actions_per_turn(tmp_path):
+    path = tmp_path / "script.json"
+    path.write_text(json.dumps([[REVIEW, "raw text"]]))
+    model = FakeModel.from_file(path)
+    assert model.next_action({"turn": 1}) == json.dumps(REVIEW)
+    assert model.next_action({"turn": 1}) == "raw text"
+
+
+@pytest.mark.parametrize(("value", "expected"), [(None, 6), ("3", 3), ("0", None), ("x", None)])
+def test_max_steps_is_a_positive_integer_with_a_default_of_six(value, expected):
+    environ = {} if value is None else {"MAX_STEPS": value}
+    if expected is None:
+        with pytest.raises(ValueError, match="MAX_STEPS"):
+            max_steps(environ)
+    else:
+        assert max_steps(environ) == expected

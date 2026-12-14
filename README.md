@@ -48,6 +48,16 @@ Scores the extracted records in `--db` and the findings in `--findings` against 
 
 A ratio with no data is reported as undefined. Each report lists the seed and the commands that produced it.
 
+## Assistant settings
+
+The assistant loop (`src/agri_credit/agents/`) reviews one applicant per conversation; every fact it shows is rendered by code with its source. It has no terminal command yet. Settings are read from the environment; `.env.example` lists them with their defaults.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `MAX_STEPS` | `6` | tool steps per user turn, a positive integer; a further step ends the turn with "cannot answer" |
+
+Contract: [assistant design](docs/design/assistant.md).
+
 ## Tests and lint
 
 ```sh
