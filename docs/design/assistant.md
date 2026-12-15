@@ -30,7 +30,7 @@ flowchart TD
 - **run tool** (code): runs a read tool with the bound farm id and adds its rows to the current result set.
 - **render** (code): writes the answer from fixed phrases and stored rows.
 - **Step limit:** at most `MAX_STEPS` tool steps per turn (default 6). Proposing a further tool step ends the turn with `cannot_answer` (step limit).
-- **Refusals:** the first refused action in a turn goes back to the model with its reason. The second ends the turn with `cannot_answer` (refused step).
+- **Refusals:** the first refused action in a turn goes back to the model with its reason. The second ends the turn with `cannot_answer` (refused step). Refusal reasons can quote the model, so they stay in state and are never rendered.
 - **Safe stop:** a tool that finds data missing returns an explicit result (see tools). The model can then only answer `cannot_answer` or, for a review, from the review's completeness.
 
 ## State
@@ -43,7 +43,7 @@ Set by code only, except `proposal`. The model sees the latest user message, the
 | `farm` | bound applicant: `farm_id`, `pack`, `business_name`; null until resolved |
 | `result_set` | current set: `id` (`s1`, `s2`, ...), `farm_id`, `rows` by reference (each with the `turn` that produced it), `review` (the last review's finding refs, completeness and turn, or null) |
 | `next_set` | counter for result set ids, never reused within a conversation |
-| `turn` | this turn only: its number, `kind` (`switch`, `filter` or `question`, from the resolve node), `steps` taken, `refusals` with reasons, `fresh` (refs returned by tools this turn), `filtered` (the parsed predicate and matching refs on a filter turn, or null), `stop_reason` |
+| `turn` | this turn only: its number, `kind` (`switch`, `filter` or `question`, from the resolve node), `steps` taken, `refusals` with reasons, `fresh` (refs returned by tools this turn), `review` (this turn's review, or null), `missing` (missing entries returned this turn), `intent` (the accepted answer intent), `filtered` (the parsed predicate and matching refs on a filter turn, or null), `stop_reason` |
 | `proposal` | the model's last action, before validation |
 | `answer` | the rendered text of the turn |
 
@@ -77,7 +77,7 @@ Read-only, deterministic, over `packs.sqlite` and the set's `bank_records.sqlite
 
 ## Validation
 
-A tool step is refused, with the reason, when:
+An action is a JSON object with exactly the keys `tool` and `params` (a tool step, `params` an object) or `intent` and `refs` (an answer). A tool step is refused, with the reason, when:
 
 1. the tool is not in the catalogue;
 2. a parameter is unknown, missing or of the wrong type, or a value is outside its enumeration;
@@ -139,7 +139,7 @@ On a `switch` or `question` turn the model answers with `{"intent": ..., "refs":
 | `findings` | `review` ran this turn, refs are exactly its findings (none left out, none added), and the review has findings or is `partial` | each finding with values, difference, tolerance and sources; for a partial review, each skipped check and reason |
 | `no_findings` | `review` ran this turn and is `complete` with no findings | "Review of <business> (<farm id>) complete: no findings." |
 | `values` | refs were returned this turn by `farm_facts`, `list_values` or `bank_loans` | each row with its value and sources |
-| `cannot_answer` | always | the stop reason from state: missing data, step limit, refused step, unknown or ambiguous applicant, no applicant, filter not understood, out of scope |
+| `cannot_answer` | always, with no refs | the stop reason from state, or `missing data` or `out of scope` when the model chooses it: missing data, step limit, refused step, unknown or ambiguous applicant, no applicant, filter not understood, out of scope |
 
 Filter turns are rendered by code with three more intents the model cannot choose:
 

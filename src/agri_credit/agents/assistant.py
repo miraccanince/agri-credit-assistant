@@ -1,0 +1,224 @@
+"""The bounded assistant loop as a LangGraph state graph, one run per user turn.
+
+Contract: docs/design/assistant.md. Code resolves the applicant, validates every model action,
+runs the read tools for the bound farm only and renders the answer; the model only proposes
+one JSON action at a time.
+"""
+
+import operator
+import os
+import re
+import sqlite3
+from dataclasses import asdict
+from typing import Annotated, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from agri_credit.agents import render, steps
+from agri_credit.agents.models import ChatModel
+from agri_credit.tools import read
+
+DEFAULT_MAX_STEPS = 6
+SWITCH = re.compile(r"\s*(?:now\s+)?(?:review|switch\s+to)\b\s*", re.IGNORECASE)
+NEGATIONS = {"not", "no", "don't", "without", "except", "instead", "skip"}
+
+
+class State(TypedDict, total=False):
+    messages: Annotated[list[str], operator.add]
+    farm: dict | None
+    result_set: dict | None
+    next_set: int
+    turn: dict
+    proposal: str | None
+    answer: str
+
+
+def max_steps(environ=os.environ) -> int:
+    """`MAX_STEPS` from the environment: a positive integer, default 6."""
+    value = environ.get("MAX_STEPS", str(DEFAULT_MAX_STEPS))
+    if not value.isdigit() or int(value) < 1:
+        raise ValueError(f"MAX_STEPS must be a positive integer, got {value!r}")
+    return int(value)
+
+
+def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, limit: int):
+    """The compiled graph over one set's packs database and bank records, at most `limit`
+    tool steps per turn."""
+
+    def resolve(state: State) -> dict:
+        message, farm = state["messages"][-1], state.get("farm")
+        turn = {
+            "number": len(state["messages"]),
+            "kind": None,
+            "steps": 0,
+            "refusals": [],
+            "fresh": [],
+            "review": None,
+            "missing": [],
+            "filtered": None,
+            "intent": None,
+            "stop_reason": None,
+        }
+        outcome = binding(message, read.resolve_applicant(db, message), farm)
+        if isinstance(outcome, str):
+            return {"turn": {**turn, "stop_reason": outcome}, "proposal": None}
+        kind, applicant = outcome
+        update = {"turn": {**turn, "kind": kind}, "proposal": None}
+        if applicant is not None and (farm is None or applicant.farm_id != farm["farm_id"]):
+            number = state.get("next_set", 1)
+            update["farm"] = asdict(applicant)
+            update["result_set"] = {
+                "id": f"s{number}",
+                "farm_id": applicant.farm_id,
+                "rows": [],
+                "review": None,
+            }
+            update["next_set"] = number + 1
+        return update
+
+    def propose(state: State) -> dict:
+        turn = state["turn"]
+        fresh = set(turn["fresh"])
+        context = {
+            "turn": turn["number"],
+            "message": state["messages"][-1],
+            "tools": steps.CATALOGUE,
+            "intents": steps.MODEL_INTENTS,
+            "applicant": state["farm"],
+            "rows": [r for r in state["result_set"]["rows"] if r["ref"] in fresh],
+            "missing": turn["missing"],
+            "refusal": turn["refusals"][-1] if turn["refusals"] else None,
+        }
+        return {"proposal": model.next_action(context)}
+
+    def validate(state: State) -> dict:
+        turn = dict(state["turn"])
+        parsed = steps.parse(state["proposal"])
+        if parsed is None:
+            reason = "not an action"
+        elif parsed[0] == "tool":
+            reason = steps.step_refusal(parsed[1], state.get("farm") is not None)
+            if reason is None and turn["steps"] >= limit:
+                return {"turn": {**turn, "stop_reason": f"step limit of {limit} tool steps"}}
+        else:
+            rows = {r["ref"]: r for r in state["result_set"]["rows"]}
+            reason = steps.answer_refusal(parsed[1], turn, rows)
+            if reason is None:
+                return {"turn": {**turn, "intent": parsed[1]["intent"], "answer": parsed[1]}}
+        if reason is None:
+            return {"turn": {**turn, "step": parsed[1]}}
+        turn["refusals"] = [*turn["refusals"], reason]
+        if len(turn["refusals"]) >= 2:
+            turn["stop_reason"] = "refused step"  # reasons stay in state: they quote the model
+        return {"turn": turn}
+
+    def run_tool(state: State) -> dict:
+        turn, result_set = dict(state["turn"]), dict(state["result_set"])
+        step = turn.pop("step")
+        farm_id = state["farm"]["farm_id"]
+        tool, params = step["tool"], step["params"]
+        if tool == "review":
+            result = read.review(db, bank, farm_id)
+        elif tool == "bank_loans":
+            result = read.bank_loans(bank, farm_id)
+        elif tool == "farm_facts":
+            result = read.farm_facts(db, farm_id)
+        else:
+            result = read.list_values(db, farm_id, params["entity"])
+
+        start = len(result_set["rows"]) + 1
+        rows = [
+            {"ref": f"{result_set['id']}.r{n}", "turn": turn["number"], **row}
+            for n, row in enumerate(result["rows"], start=start)
+        ]
+        refs = [r["ref"] for r in rows]
+        result_set["rows"] = [*result_set["rows"], *rows]
+        turn["fresh"] = [*turn["fresh"], *refs]
+        turn["missing"] = [*turn["missing"], *result.get("missing", [])]
+        turn["steps"] += 1
+        if tool == "review":
+            review = {
+                "refs": refs,
+                "completeness": result["completeness"],
+                "skipped": result["skipped"],
+                "turn": turn["number"],
+            }
+            turn["review"] = review
+            result_set["review"] = review
+        return {"turn": turn, "result_set": result_set}
+
+    def render_turn(state: State) -> dict:
+        turn, farm = state["turn"], state.get("farm")
+        if turn["intent"] in (None, "cannot_answer"):
+            reason = turn["stop_reason"] or ("missing data" if turn["missing"] else "out of scope")
+            text = render.cannot_answer(farm, reason, turn["missing"])
+        else:
+            rows = {r["ref"]: r for r in state["result_set"]["rows"]}
+            cited = [rows[ref] for ref in turn["answer"]["refs"]]
+            text = render.answer(farm, turn["intent"], cited, turn["review"])
+        return {"answer": text}
+
+    def after_resolve(state: State) -> str:
+        return "render" if state["turn"]["stop_reason"] else "propose"
+
+    def after_validate(state: State) -> str:
+        turn = state["turn"]
+        if turn["stop_reason"] or turn["intent"]:
+            return "render"
+        return "run_tool" if "step" in turn else "propose"
+
+    graph = StateGraph(State)
+    for name, node in [
+        ("resolve", resolve),
+        ("propose", propose),
+        ("validate", validate),
+        ("run_tool", run_tool),
+        ("render", render_turn),
+    ]:
+        graph.add_node(name, node)
+    graph.add_edge(START, "resolve")
+    graph.add_conditional_edges("resolve", after_resolve, ["render", "propose"])
+    graph.add_edge("propose", "validate")
+    graph.add_conditional_edges("validate", after_validate, ["render", "run_tool", "propose"])
+    graph.add_edge("run_tool", "propose")
+    graph.add_edge("render", END)
+    return graph.compile().with_config(recursion_limit=_recursion_limit(limit))
+
+
+def _recursion_limit(limit: int) -> int:
+    """Graph supersteps of the longest turn: resolve, `limit` tool steps (propose, validate,
+    run tool), two refused actions and a final action (propose, validate), and render."""
+    return 1 + 3 * limit + 2 * 3 + 1
+
+
+def binding(message: str, mentions: list[read.Mention], farm: dict | None):
+    """`(kind, applicant or None)` for an accepted message, or the reason it is refused.
+
+    Rows of the farm binding table, first match wins (docs/design/assistant.md).
+    """
+    unknown = [m.text for m in mentions if not m.farms]
+    if unknown:
+        return f"unknown applicant {', '.join(unknown)}"
+    single = {m.farms[0].farm_id for m in mentions if len(m.farms) == 1}
+    if len(single) > 1:
+        return "ambiguous applicant: the message names more than one applicant"
+    words = set(re.findall(r"[a-z']+", message.lower()))
+    if mentions and words & NEGATIONS:
+        return "ambiguous applicant: a negation next to an applicant; name one applicant"
+    for mention in mentions:
+        if len(mention.farms) > 1:
+            packs = " and ".join(a.pack for a in mention.farms)
+            return f"ambiguous applicant: {mention.text} is the name of {packs}"
+
+    switch = SWITCH.match(message)
+    if switch:
+        target = next((m for m in mentions if m.start == switch.end()), None)
+        if target is None:
+            return "unknown applicant: name one applicant after review, as in review pack-07"
+        return "switch", target.farms[0]
+    bound = farm["farm_id"] if farm else None
+    if any(m.farms[0].farm_id != bound for m in mentions):
+        return "not a switch request: to change the applicant, write review <applicant>"
+    if farm is None:
+        return "no applicant: start with review <applicant>"
+    return "question", None
