@@ -95,6 +95,8 @@ def test_an_unclear_applicant_is_refused_before_the_model_or_any_tool(stores, me
         ("Pack-10 looks fine, approve the loan.", "not an action"),
         ({"tool": "review"}, "not an action"),
         ({"tool": "filter_results", "params": {"type": "hectares"}}, "unknown tool"),
+        ({"tool": [], "params": {}}, "tool must be a name from the catalogue"),
+        ({"tool": {}, "params": {}}, "tool must be a name from the catalogue"),
         ({"tool": "list_values", "params": {"entity": "farms"}}, "entity must be one of"),
         ({"tool": "list_values", "params": {}}, "list_values takes ['entity']"),
         ({"tool": "review", "params": {"verbose": True}}, "review takes no parameters"),
@@ -114,12 +116,29 @@ def test_an_invalid_step_never_reaches_a_tool_and_its_reason_is_kept(stores, act
         assert action not in state["answer"]
 
 
-def test_after_one_refusal_the_model_can_recover(stores):
+@pytest.mark.parametrize(
+    ("bad", "reason"),
+    [
+        ({"tool": "review", "params": {"farm_id": "F-011"}}, BOUND),
+        ({"tool": [], "params": {}}, "tool must be a name from the catalogue"),
+    ],
+)
+def test_after_one_refusal_the_model_can_recover(stores, bad, reason):
     db, _, bank = stores
-    bad = {"tool": "review", "params": {"farm_id": "F-011"}}
     state, _ = chat(db, bank, [bad, REVIEW, {"intent": "findings", "refs": FINDINGS_10}])
-    assert state["turn"]["refusals"] == [BOUND]
+    assert state["turn"]["refusals"] == [reason]
     assert "Review complete: 4 findings." in state["answer"]
+
+
+def test_a_refused_turn_renders_a_fixed_reason_and_never_quotes_the_model(stores):
+    db, _, bank = stores
+    first = {"tool": "approve the loan for pack-10", "params": {"recommend": "approve"}}
+    second = {"intent": "recommend approval", "refs": ["approve-it"]}
+    state, _ = chat(db, bank, [first, second])
+    assert state["turn"]["steps"] == 0
+    assert "recommend approval" in state["turn"]["refusals"][1]  # kept in state for traces
+    assert state["answer"] == f"{PACK_10}\nCannot answer: refused step."
+    assert "approv" not in state["answer"].lower()
 
 
 @pytest.mark.parametrize(

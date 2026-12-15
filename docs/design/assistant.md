@@ -30,7 +30,7 @@ flowchart TD
 - **run tool** (code): runs a read tool with the bound farm id and adds its rows to the current result set.
 - **render** (code): writes the answer from fixed phrases and stored rows.
 - **Step limit:** at most `MAX_STEPS` tool steps per turn (default 6). Proposing a further tool step ends the turn with `cannot_answer` (step limit).
-- **Refusals:** the first refused action in a turn goes back to the model with its reason. The second ends the turn with `cannot_answer` (refused step).
+- **Refusals:** the first refused action in a turn goes back to the model with its reason. The second ends the turn with `cannot_answer` (refused step). Refusal reasons can quote the model, so they stay in state and are never rendered.
 - **Safe stop:** a tool that finds data missing returns an explicit result (see tools). The model can then only answer `cannot_answer` or, for a review, from the review's completeness.
 
 ## State

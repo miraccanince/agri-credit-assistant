@@ -36,6 +36,8 @@ def parse(proposal: str) -> tuple[str, dict] | None:
 
 def step_refusal(step: dict, bound: bool) -> str | None:
     tool, params = step["tool"], step["params"]
+    if not isinstance(tool, str):
+        return "tool must be a name from the catalogue"
     if tool not in CATALOGUE:
         return f"unknown tool {tool!r}"
     if BINDING_PARAMS & set(params) or any(

@@ -109,7 +109,7 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
             return {"turn": {**turn, "step": parsed[1]}}
         turn["refusals"] = [*turn["refusals"], reason]
         if len(turn["refusals"]) >= 2:
-            turn["stop_reason"] = f"refused step ({reason})"
+            turn["stop_reason"] = "refused step"  # reasons stay in state: they quote the model
         return {"turn": turn}
 
     def run_tool(state: State) -> dict:
