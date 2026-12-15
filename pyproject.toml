@@ -5,6 +5,7 @@ description = "Assistant that cross-checks synthetic farm loan application docum
 authors = [{ name = "Mirac Can Ince" }]
 requires-python = ">=3.12"
 dependencies = [
+    "langgraph>=1.3.3",
     "openpyxl>=3.1.5",
     "pdfplumber>=0.11.11",
     "reportlab>=5.1.3",

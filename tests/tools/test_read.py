@@ -3,8 +3,7 @@ import sqlite3
 import pytest
 
 from agri_credit.extraction.pdf import APPLICATION_FORM, MACHINERY_LIST
-from agri_credit.ingestion import ingest as ingestion
-from agri_credit.ingestion.store import SCHEMA, read_only
+from agri_credit.ingestion.store import SCHEMA
 from agri_credit.tools import rules
 from agri_credit.tools.read import (
     ENTITIES,
@@ -16,41 +15,7 @@ from agri_credit.tools.read import (
     review,
 )
 
-BLANKED = ("loan.id", "stated_hectares")  # first record of each, in pack-03's form
 TOTAL = "total_eur"  # machinery list total: blanked in pack-03, not extracted in pack-10
-
-
-@pytest.fixture(scope="module")
-def stores(sets, tmp_path_factory):
-    """The seed 42 blind set ingested as generated, and with BLANKED values and TOTAL changed."""
-    _, blind = sets
-    root = tmp_path_factory.mktemp("read")
-    extract_form = ingestion.EXTRACTORS[APPLICATION_FORM]
-    extract_machinery = ingestion.EXTRACTORS[MACHINERY_LIST]
-
-    def blank_pack_03(path):
-        records = extract_form(path)
-        if path.parent.name == "pack-03":
-            for field in BLANKED:
-                next(r for r in records if r["field"] == field)["value"] = ""
-        return records
-
-    def change_machinery_total(path):
-        records = extract_machinery(path)
-        total = next(r for r in records if r["field"] == TOTAL)
-        if path.parent.name == "pack-03":
-            total["value"] = ""
-        elif path.parent.name == "pack-10":
-            records.remove(total)
-        return records
-
-    ingestion.ingest_set(blind, root / "packs.sqlite")
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setitem(ingestion.EXTRACTORS, APPLICATION_FORM, blank_pack_03)
-        patch.setitem(ingestion.EXTRACTORS, MACHINERY_LIST, change_machinery_total)
-        ingestion.ingest_set(blind, root / "blanked.sqlite")
-    bank = read_only(blind / rules.BANK_RECORDS)
-    yield read_only(root / "packs.sqlite"), read_only(root / "blanked.sqlite"), bank
 
 
 def is_source(source):
