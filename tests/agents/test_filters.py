@@ -28,6 +28,11 @@ def predicate(type_=None, file=None, op=None, number=None):
         ("only the 8 ones", None),
         ("only hectares and permit", None),
         ("only over 5 and under 8", None),
+        ("only under -8", predicate(op="<", number="-8")),
+        ("only under \u22128", predicate(op="<", number="-8")),  # Unicode minus
+        ("only at least +2.5", predicate(op=">=", number="+2.5")),
+        ("only under - 8", None),
+        ("only under 8-", None),
         ("only over", None),
         ("only over eight", None),
         ("only", None),
@@ -56,6 +61,8 @@ def test_bounds_compare_the_difference_as_a_decimal_in_their_direction():
     assert not matches(row, predicate(op=">", number="8"))
     assert matches(row, predicate(op=">=", number="7.7"))
     assert not matches(row, predicate(op="<", number="7.70"))
+    assert matches(row, predicate(op=">", number="-8"))
+    assert not matches(row, predicate(op="<", number="-8"))
 
 
 def test_type_and_file_must_both_match_and_text_values_never_match_a_bound():

@@ -123,11 +123,11 @@ Saved rows reach the user only through a filter request, handled by code without
 - **Predicate:** code parses the message after `only`, `just` or `filter` with a fixed grammar. Every word must be a filler word (`the`, `ones`, `findings`, `rows`, `with`, `from`, `in`, `a`, `difference`, `value`, `and`) or part of one of these terms:
   - type: a finding type by name or a fixed alias (for example "hectare" or "area" for `hectares`, "animal" for `animal_count`, "loan" for `undisclosed_loan`);
   - file: a source file by name, with or without extension;
-  - bound: `over`, `above` or `more than` N gives value > N; `at least` N gives >= N; `under`, `below` or `less than` N gives < N; `at most` N gives <= N. N is compared as a decimal with the stored value of a value or loan row and the difference of a finding.
+  - bound: `over`, `above` or `more than` N gives value > N; `at least` N gives >= N; `under`, `below` or `less than` N gives < N; `at most` N gives <= N. N is a signed decimal (`-`, `+` or the Unicode minus directly before the digits), compared with the stored value of a value or loan row and the difference of a finding.
 - At least one term is required. A word outside the grammar, a bare number or a second term of the same kind makes the request **not understood**; nothing is filtered or guessed.
 - **Outcome:** no current result set gives `nothing_to_filter`, whether or not a farm is bound, and runs no tool. A predicate that is not understood gives `cannot_answer` (filter not understood). Otherwise the matching refs give `filtered`, or `no_match` when there are none.
 - A filter request reads only saved rows; it never runs a read tool, so it cannot answer a new question.
-- The **previous result** is the rows of the current result set produced by its latest turn that ran tools. A repeated review therefore does not double the rows, and a second filter reads the same rows as the first rather than the first filter's matches.
+- The **previous result** is the rows of the current result set produced by its latest turn that ran tools, even when that turn returned no rows; older rows never count. `nothing_to_filter` means no tool has run in the current result set. A repeated review therefore does not double the rows, and a second filter reads the same rows as the first rather than the first filter's matches.
 
 ## Answers
 

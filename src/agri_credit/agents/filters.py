@@ -44,7 +44,7 @@ BOUNDS = {  # words -> comparison
     ("at", "most"): "<=",
 }
 COMPARE = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le}
-NUMBER = re.compile(r"\d+(?:\.\d+)?")
+NUMBER = re.compile(r"[-+]?\d+(?:\.\d+)?")  # signed decimal
 
 
 def is_request(message: str) -> bool:
@@ -54,8 +54,8 @@ def is_request(message: str) -> bool:
 def parse(message: str) -> dict | None:
     """The predicate `{type, file, op, number}` (unused terms None), or None when the request
     is not understood."""
-    rest = message[REQUEST.match(message).end() :].lower()
-    words = [w.rstrip(".") for w in re.findall(r"[a-z0-9_.']+", rest)]
+    rest = message[REQUEST.match(message).end() :].lower().replace("\u2212", "-")
+    words = [w.rstrip(".") for w in re.findall(r"[a-z0-9_.'+-]+", rest)]
     words = [w for w in words if w]
     predicate = {"type": None, "file": None, "op": None, "number": None}
     i = 0

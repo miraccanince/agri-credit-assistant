@@ -167,3 +167,30 @@ def test_a_fresh_question_cannot_answer_from_saved_findings(stores):
     assert state["turn"]["kind"] == "question"
     assert "s1.r1 was not returned by a tool this turn" in state["turn"]["refusals"][0]
     assert state["answer"].count("bank loan loan_id") == count > 0
+
+
+def test_a_tool_turn_without_rows_hides_older_rows_from_filters(stores):
+    facts = {"tool": "farm_facts", "params": {}}
+    values = {"intent": "values", "refs": [f"s1.r{n}" for n in range(1, 6)]}
+    no_findings = {"intent": "no_findings", "refs": []}
+    chat = Conversation(stores, [[facts, values], [REVIEW, no_findings]])
+    chat.ask("review pack-03")  # farm facts: five value rows
+    reviewed = chat.ask("review pack-03")  # a complete review without findings: no rows
+    assert reviewed["result_set"]["tool_turn"] == 2
+
+    state = chat.ask("only over 0")
+    assert state["turn"]["intent"] == "no_match"
+    assert state["turn"]["filtered"] == {
+        "predicate": {"type": None, "file": None, "op": ">", "number": "0"},
+        "refs": [],
+        "of": 0,
+    }
+    assert state["answer"].endswith("No rows with value > 0 in the previous result.")
+
+
+def test_a_bound_result_set_without_a_tool_turn_has_nothing_to_filter(stores):
+    chat = Conversation(stores, [["Not an action.", "Not an action."]])
+    chat.ask("review pack-10")  # refused twice: the set exists but no tool ran
+    state = chat.ask("only under 8")
+    assert state["turn"]["intent"] == "nothing_to_filter"
+    assert state["answer"].endswith("There is no previous result to filter.")

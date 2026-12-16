@@ -77,6 +77,7 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
                 "farm_id": applicant.farm_id,
                 "rows": [],
                 "review": None,
+                "tool_turn": None,  # the latest turn that ran a tool, even one without rows
             }
             update["next_set"] = number + 1
         return update
@@ -141,6 +142,7 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
         turn["fresh"] = [*turn["fresh"], *refs]
         turn["missing"] = [*turn["missing"], *result.get("missing", [])]
         turn["steps"] += 1
+        result_set["tool_turn"] = turn["number"]
         if tool == "review":
             review = {
                 "refs": refs,
@@ -154,9 +156,9 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
 
     def filter_rows(state: State) -> dict:
         turn, result_set = dict(state["turn"]), state.get("result_set")
-        rows = previous_result(result_set)
-        if not rows:
+        if not result_set or result_set["tool_turn"] is None:
             return {"turn": {**turn, "intent": "nothing_to_filter"}}
+        rows = previous_result(result_set)
         predicate = filters.parse(state["messages"][-1])
         if predicate is None:
             return {"turn": {**turn, "stop_reason": FILTER_NOT_UNDERSTOOD}}
@@ -218,12 +220,10 @@ def ask(graph, conversation: str, message: str) -> dict:
     return graph.invoke({"messages": [message]}, {"configurable": {"thread_id": conversation}})
 
 
-def previous_result(result_set: dict | None) -> list[dict]:
-    """The rows of the current result set's latest turn that ran tools: what a filter reads."""
-    if not result_set or not result_set["rows"]:
-        return []
-    latest = max(r["turn"] for r in result_set["rows"])
-    return [r for r in result_set["rows"] if r["turn"] == latest]
+def previous_result(result_set: dict) -> list[dict]:
+    """The rows of the current result set's latest turn that ran tools: what a filter reads.
+    Empty when that turn's tools returned no rows; older rows never count."""
+    return [r for r in result_set["rows"] if r["turn"] == result_set["tool_turn"]]
 
 
 def _recursion_limit(limit: int) -> int:
