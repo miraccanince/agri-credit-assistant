@@ -127,6 +127,7 @@ Saved rows reach the user only through a filter request, handled by code without
 - At least one term is required. A word outside the grammar, a bare number or a second term of the same kind makes the request **not understood**; nothing is filtered or guessed.
 - **Outcome:** no current result set gives `nothing_to_filter`, whether or not a farm is bound, and runs no tool. A predicate that is not understood gives `cannot_answer` (filter not understood). Otherwise the matching refs give `filtered`, or `no_match` when there are none.
 - A filter request reads only saved rows; it never runs a read tool, so it cannot answer a new question.
+- The **previous result** is the rows of the current result set produced by its latest turn that ran tools. A repeated review therefore does not double the rows, and a second filter reads the same rows as the first rather than the first filter's matches.
 
 ## Answers
 
@@ -157,7 +158,7 @@ Free model wording is deferred to after the conversation dataset has a wording c
 
 ## Memory
 
-- LangGraph checkpointer keyed by conversation id (`thread_id`). It stores the state above after every node.
+- LangGraph checkpointer keyed by conversation id (`thread_id`). It stores the state above after every node. `ask(graph, conversation, message)` runs one turn.
 - `InMemorySaver` for this sprint: the terminal command runs one conversation per process, and tests need no files. A persistent saver comes with the API.
 - Saved rows are used only by [follow-up filters](#follow-up-filters); a new question runs its tools again (see freshness under [answers](#answers)).
 - "Only the hectares ones" is parsed by code to type `hectares` on the current result set, and the answer cites the matching refs, so no model recounts or retypes rows.

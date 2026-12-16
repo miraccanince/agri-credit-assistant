@@ -1,5 +1,7 @@
 """Answers rendered by code from fixed phrases and stored rows; the user reads no model text."""
 
+from agri_credit.agents.filters import describe
+
 
 def header(farm: dict | None) -> str:
     if farm is None:
@@ -48,4 +50,18 @@ def cannot_answer(farm: dict | None, reason: str, missing: list[dict]) -> str:
     for entry in missing:
         where = source_text(entry["source"]) if "source" in entry else entry["file"]
         lines.append(f"- missing {entry['field']}: {entry['reason']} ({where})")
+    return "\n".join(lines)
+
+
+def filtered(farm: dict | None, result: dict | None, rows: list[dict]) -> str:
+    """A filter turn: `result` is the predicate with its matching refs, or None when there was
+    no previous result."""
+    if result is None:
+        return f"{header(farm)}\nThere is no previous result to filter."
+    what = describe(result["predicate"])
+    if not rows:
+        return f"{header(farm)}\nNo {what} in the previous result."
+    lines = [header(farm), f"Filtered: {what}, {len(rows)} of {result['of']} rows."]
+    for row in rows:
+        lines += row_lines(row)
     return "\n".join(lines)
