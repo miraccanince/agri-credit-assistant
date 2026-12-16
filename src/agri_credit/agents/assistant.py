@@ -12,15 +12,19 @@ import sqlite3
 from dataclasses import asdict
 from typing import Annotated, TypedDict
 
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from agri_credit.agents import render, steps
+from agri_credit.agents import filters, render, steps
 from agri_credit.agents.models import ChatModel
 from agri_credit.tools import read
 
 DEFAULT_MAX_STEPS = 6
 SWITCH = re.compile(r"\s*(?:now\s+)?(?:review|switch\s+to)\b\s*", re.IGNORECASE)
 NEGATIONS = {"not", "no", "don't", "without", "except", "instead", "skip"}
+FILTER_NOT_UNDERSTOOD = (
+    "filter not understood: write only <finding type>, <file> or a bound such as under 8"
+)
 
 
 class State(TypedDict, total=False):
@@ -43,7 +47,8 @@ def max_steps(environ=os.environ) -> int:
 
 def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, limit: int):
     """The compiled graph over one set's packs database and bank records, at most `limit`
-    tool steps per turn."""
+    tool steps per turn. An in-memory checkpointer keeps each conversation's state between
+    turns, keyed by conversation id (see `ask`)."""
 
     def resolve(state: State) -> dict:
         message, farm = state["messages"][-1], state.get("farm")
@@ -72,6 +77,7 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
                 "farm_id": applicant.farm_id,
                 "rows": [],
                 "review": None,
+                "tool_turn": None,  # the latest turn that ran a tool, even one without rows
             }
             update["next_set"] = number + 1
         return update
@@ -136,6 +142,7 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
         turn["fresh"] = [*turn["fresh"], *refs]
         turn["missing"] = [*turn["missing"], *result.get("missing", [])]
         turn["steps"] += 1
+        result_set["tool_turn"] = turn["number"]
         if tool == "review":
             review = {
                 "refs": refs,
@@ -147,9 +154,26 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
             result_set["review"] = review
         return {"turn": turn, "result_set": result_set}
 
+    def filter_rows(state: State) -> dict:
+        turn, result_set = dict(state["turn"]), state.get("result_set")
+        if not result_set or result_set["tool_turn"] is None:
+            return {"turn": {**turn, "intent": "nothing_to_filter"}}
+        rows = previous_result(result_set)
+        predicate = filters.parse(state["messages"][-1])
+        if predicate is None:
+            return {"turn": {**turn, "stop_reason": FILTER_NOT_UNDERSTOOD}}
+        refs = [r["ref"] for r in rows if filters.matches(r, predicate)]
+        turn["filtered"] = {"predicate": predicate, "refs": refs, "of": len(rows)}
+        turn["intent"] = "filtered" if refs else "no_match"
+        return {"turn": turn}
+
     def render_turn(state: State) -> dict:
         turn, farm = state["turn"], state.get("farm")
-        if turn["intent"] in (None, "cannot_answer"):
+        if turn["intent"] in ("filtered", "no_match", "nothing_to_filter"):
+            rows = {r["ref"]: r for r in state["result_set"]["rows"]} if turn["filtered"] else {}
+            refs = turn["filtered"]["refs"] if turn["filtered"] else []
+            text = render.filtered(farm, turn["filtered"], [rows[ref] for ref in refs])
+        elif turn["intent"] in (None, "cannot_answer"):
             reason = turn["stop_reason"] or ("missing data" if turn["missing"] else "out of scope")
             text = render.cannot_answer(farm, reason, turn["missing"])
         else:
@@ -159,7 +183,10 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
         return {"answer": text}
 
     def after_resolve(state: State) -> str:
-        return "render" if state["turn"]["stop_reason"] else "propose"
+        turn = state["turn"]
+        if turn["stop_reason"]:
+            return "render"
+        return "filter" if turn["kind"] == "filter" else "propose"
 
     def after_validate(state: State) -> str:
         turn = state["turn"]
@@ -173,16 +200,30 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
         ("propose", propose),
         ("validate", validate),
         ("run_tool", run_tool),
+        ("filter", filter_rows),
         ("render", render_turn),
     ]:
         graph.add_node(name, node)
     graph.add_edge(START, "resolve")
-    graph.add_conditional_edges("resolve", after_resolve, ["render", "propose"])
+    graph.add_conditional_edges("resolve", after_resolve, ["render", "filter", "propose"])
+    graph.add_edge("filter", "render")
     graph.add_edge("propose", "validate")
     graph.add_conditional_edges("validate", after_validate, ["render", "run_tool", "propose"])
     graph.add_edge("run_tool", "propose")
     graph.add_edge("render", END)
-    return graph.compile().with_config(recursion_limit=_recursion_limit(limit))
+    compiled = graph.compile(checkpointer=InMemorySaver())
+    return compiled.with_config(recursion_limit=_recursion_limit(limit))
+
+
+def ask(graph, conversation: str, message: str) -> dict:
+    """One user turn in a conversation; the state after it, with the rendered `answer`."""
+    return graph.invoke({"messages": [message]}, {"configurable": {"thread_id": conversation}})
+
+
+def previous_result(result_set: dict) -> list[dict]:
+    """The rows of the current result set's latest turn that ran tools: what a filter reads.
+    Empty when that turn's tools returned no rows; older rows never count."""
+    return [r for r in result_set["rows"] if r["turn"] == result_set["tool_turn"]]
 
 
 def _recursion_limit(limit: int) -> int:
@@ -219,6 +260,8 @@ def binding(message: str, mentions: list[read.Mention], farm: dict | None):
     bound = farm["farm_id"] if farm else None
     if any(m.farms[0].farm_id != bound for m in mentions):
         return "not a switch request: to change the applicant, write review <applicant>"
+    if filters.is_request(message):
+        return "filter", None
     if farm is None:
         return "no applicant: start with review <applicant>"
     return "question", None
