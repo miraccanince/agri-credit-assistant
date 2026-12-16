@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from agri_credit.agents.assistant import build, max_steps
+from agri_credit.agents.assistant import ask, build, max_steps
 from agri_credit.agents.models import FakeModel
 from agri_credit.agents.steps import BOUND
 from agri_credit.tools import rules
@@ -15,7 +15,7 @@ FINDINGS_10 = [f"s1.r{n}" for n in range(1, 5)]  # hectares, animal count, permi
 def chat(db, bank, actions, message="review pack-10", limit=6):
     """One turn with a fake model scripted with `actions`; the final state and the model."""
     model = FakeModel([actions])
-    state = build(db, bank, model, limit).invoke({"messages": [message]})
+    state = ask(build(db, bank, model, limit), "c1", message)
     return state, model
 
 
