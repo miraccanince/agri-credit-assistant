@@ -1,0 +1,264 @@
+"""Conversation evaluation: replay the conversation set through the assistant and score each turn
+by script checks.
+
+Contract: docs/design/conversations.md (evaluation). A turn passes when every check passes; the
+report gives completion, steps and latency per difficulty, exactly as measured.
+"""
+
+import json
+import tempfile
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+from agri_credit.agents.assistant import ask, build
+from agri_credit.agents.models import ChatModel, FakeModel
+from agri_credit.ingestion import ingest
+from agri_credit.ingestion.store import read_only
+
+CHECKS = ("error", "farm", "intent", "stop", "required", "forbidden")
+DIFFICULTIES = ("easy", "medium", "hard")
+
+
+class TimedModel:
+    """Records the duration of every model call."""
+
+    def __init__(self, model: ChatModel):
+        self.model = model
+        self.calls: list[float] = []
+
+    def next_action(self, context: dict) -> str:
+        start = time.perf_counter()
+        try:
+            return self.model.next_action(context)
+        finally:
+            self.calls.append(time.perf_counter() - start)
+
+
+def models_for(model: ChatModel) -> Callable[[str], ChatModel]:
+    """The model of each conversation: a fake model's script is a script per conversation id;
+    a real model is shared."""
+    if isinstance(model, FakeModel):
+        scripts = model.script
+        if not isinstance(scripts, dict):
+            raise ValueError("FAKE_MODEL_SCRIPT must map each conversation id to its script")
+        # a conversation without a script fails its first model turn with `error`
+        return lambda conversation: FakeModel(scripts.get(conversation, []))
+    return lambda conversation: model
+
+
+def run(set_folder: Path, db_path: Path, bank_path: Path, model: ChatModel, limit: int) -> dict:
+    """Every turn of the set's conversations, observed and scored."""
+    data = json.loads((set_folder / "conversations.json").read_text(encoding="utf-8"))
+    model_for = models_for(model)
+    turns = []
+    with tempfile.TemporaryDirectory() as scratch:
+        bank = read_only(bank_path)
+        for conversation in data["conversations"]:
+            if conversation["blank"]:
+                path = Path(scratch) / f"{conversation['id']}.sqlite"
+                ingest_blanked(set_folder, path, conversation["blank"])
+            else:
+                path = db_path
+            db = read_only(path)
+            try:
+                turns += replay(conversation, db, bank, model_for(conversation["id"]), limit)
+            finally:
+                db.close()
+        bank.close()
+    return {"seed": data["seed"], "max_steps": limit, "turns": turns, "summary": summary(turns)}
+
+
+def ingest_blanked(set_folder: Path, db_path: Path, blank: list[dict]) -> None:
+    """Ingest the set with each blanked value extracted as an empty string, so validation
+    rejects it as it would an unreadable value."""
+    truths = {
+        p["pack"]: json.loads(
+            (set_folder / "packs" / p["pack"] / "ground_truth.json").read_text(encoding="utf-8")
+        )
+        for p in blank
+    }
+    sources = {
+        (p["pack"], json.dumps(entry["source"], sort_keys=True))
+        for p in blank
+        for entry in truths[p["pack"]]["stated"]
+        if entry["key"] == p["key"]
+    }
+
+    def blanked(extract):
+        def extract_blanked(path: Path) -> list[dict]:
+            records = extract(path)
+            for record in records:
+                if (path.parent.name, json.dumps(record["source"], sort_keys=True)) in sources:
+                    record["value"] = ""
+            return records
+
+        return extract_blanked
+
+    extractors = {name: blanked(extract) for name, extract in ingest.EXTRACTORS.items()}
+    ingest.ingest_set(set_folder, db_path, extractors)
+
+
+def replay(conversation: dict, db, bank, model: ChatModel, limit: int) -> list[dict]:
+    timed = TimedModel(model)
+    graph = build(db, bank, timed, limit)
+    observed = []
+    for number, expected in enumerate(conversation["turns"], start=1):
+        calls = len(timed.calls)
+        start = time.perf_counter()
+        try:
+            state, error = ask(graph, conversation["id"], expected["message"]), None
+        except RuntimeError as failure:  # a fake script that ran out, or Ollama unreachable
+            state, error = None, str(failure)
+        seconds = time.perf_counter() - start
+        result = {
+            "conversation": conversation["id"],
+            "difficulty": conversation["difficulty"],
+            "turn": number,
+            "message": expected["message"],
+            "seconds": seconds,
+            "model_calls": len(timed.calls) - calls,
+            "model_seconds": sum(timed.calls[calls:]),
+        }
+        if error:
+            observed.append({**result, "failed": ["error"], "error": error, "steps": None})
+            break  # the conversation's state is unknown after an error
+        answer = observation(state)
+        failed = score(expected, answer)  # before the rows are reduced to refs
+        rows = answer.pop("rows")
+        observed.append({**result, **answer, "refs": [r["ref"] for r in rows], "failed": failed})
+    return observed
+
+
+def observation(state: dict) -> dict:
+    """What the user was shown in the turn: farm, intent, stop reason and the answered rows."""
+    turn = state["turn"]
+    rows = {r["ref"]: r for r in (state.get("result_set") or {}).get("rows", [])}
+    intent = turn["intent"] or "cannot_answer"
+    if turn["filtered"]:
+        refs = turn["filtered"]["refs"]
+    elif intent in ("findings", "values"):
+        refs = turn["answer"]["refs"]
+    else:
+        refs = []
+    skipped = turn["review"]["skipped"] if intent == "findings" and turn["review"] else []
+    return {
+        "farm": (state.get("farm") or {}).get("farm_id"),
+        "intent": intent,
+        "stop": turn["stop_reason"] if intent == "cannot_answer" else None,
+        "steps": turn["steps"],
+        "refusals": len(turn["refusals"]),
+        "rows": [rows[ref] for ref in refs],
+        "skipped": [s["check"] for s in skipped],
+    }
+
+
+def score(expected: dict, answer: dict) -> list[str]:
+    """The names of the failed checks; empty when the turn passes."""
+    failed = []
+    if answer["farm"] != expected["farm"]:
+        failed.append("farm")
+    if answer["intent"] != expected["intent"]:
+        failed.append("intent")
+    if expected["stop"] and not (answer["stop"] or "").startswith(expected["stop"]):
+        failed.append("stop")
+    if not all(_present(fact, answer) for fact in expected["required"]):
+        failed.append("required")
+    if any(_present(fact, answer) for fact in expected["forbidden"]):
+        failed.append("forbidden")
+    return failed
+
+
+def _present(fact: dict, answer: dict) -> bool:
+    if fact["kind"] == "skipped":
+        return fact["check"] in answer["skipped"]
+    return any(_matches(fact, row) for row in answer["rows"])
+
+
+def _matches(fact: dict, row: dict) -> bool:
+    data = row["data"]
+    if fact["kind"] == "finding":
+        if row["kind"] != "finding" or data["type"] != fact["type"]:
+            return False
+        if "values" not in fact:  # a forbidden type: any finding of it
+            return True
+        return _same(
+            [data["values"], data["difference"]], [fact["values"], fact["difference"]]
+        ) and ({_key(s) for s in row["sources"]} == {_key(s) for s in fact["sources"]})
+    source = fact["source"]
+    if _key(source) not in {_key(s) for s in row["sources"]}:
+        return False
+    value = data["value"] if "value" in data else data.get(source["column"])
+    return _same(value, fact["value"])
+
+
+def summary(turns: list[dict]) -> dict:
+    groups = {"all": turns, **{d: [t for t in turns if t["difficulty"] == d] for d in DIFFICULTIES}}
+    return {name: _group(group) for name, group in groups.items()}
+
+
+def _group(turns: list[dict]) -> dict:
+    passed = sum(not t["failed"] for t in turns)
+    calls = sum(t["model_calls"] for t in turns)
+    scored = [t for t in turns if t["steps"] is not None]
+    return {
+        "turns": len(turns),
+        "passed": passed,
+        "completion": passed / len(turns) if turns else None,
+        "failed_checks": {c: sum(c in t["failed"] for t in turns) for c in CHECKS},
+        "tool_steps_per_turn": sum(t["steps"] for t in scored) / len(scored) if scored else None,
+        "model_calls": calls,
+        "seconds_per_turn": sum(t["seconds"] for t in turns) / len(turns) if turns else None,
+        "seconds_per_model_call": sum(t["model_seconds"] for t in turns) / calls if calls else None,
+    }
+
+
+def write(report: dict, out: Path) -> list[Path]:
+    out.mkdir(parents=True, exist_ok=True)
+    data, text = out / "conversation_report.json", out / "conversation_report.md"
+    data.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    text.write_text(markdown(report), encoding="utf-8")
+    return [data, text]
+
+
+def markdown(report: dict) -> str:
+    lines = [
+        "# Conversation evaluation",
+        "",
+        f"Model: {report['model']}. Seed {report['seed']}, at most {report['max_steps']} tool "
+        "steps per turn.",
+        "",
+        "| Group | Turns | Passed | Completion | Tool steps per turn | Seconds per turn "
+        "| Seconds per model call |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for name, group in report["summary"].items():
+        lines.append(
+            f"| {name} | {group['turns']} | {group['passed']} | {_ratio(group['completion'])} "
+            f"| {_number(group['tool_steps_per_turn'])} | {_number(group['seconds_per_turn'])} "
+            f"| {_number(group['seconds_per_model_call'])} |"
+        )
+    lines += ["", "## Failed turns", ""]
+    failed = [t for t in report["turns"] if t["failed"]]
+    lines += [
+        f"- {t['conversation']} turn {t['turn']} ({t['message']}): {', '.join(t['failed'])}"
+        for t in failed
+    ] or ["None."]
+    return "\n".join(lines) + "\n"
+
+
+def _ratio(value: float | None) -> str:
+    return "undefined" if value is None else f"{value:.1%}"
+
+
+def _number(value: float | None) -> str:
+    return "undefined" if value is None else f"{value:.3f}"
+
+
+def _key(source: dict) -> str:
+    return json.dumps(source, sort_keys=True)
+
+
+def _same(a, b) -> bool:
+    """Equal as JSON, so types count: "7.70" differs from 7.7."""
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
