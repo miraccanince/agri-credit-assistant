@@ -1,7 +1,7 @@
 # agri-credit-assistant
 
 Plan: [docs/roadmap.md](docs/roadmap.md).
-Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md).
+Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md), [conversation set](docs/design/conversations.md).
 
 ## Setup
 
@@ -47,6 +47,14 @@ Scores the extracted records in `--db` and the findings in `--findings` against 
 - `findings_report.json` and `.md`: recall per type, false alarms per pack with the near-miss subset (clean packs and packs with findings apart), duplicates, source correctness and value mismatches. Rules: [finding scoring](docs/design/extraction.md#scoring-findings).
 
 A ratio with no data is reported as undefined. Each report lists the seed and the commands that produced it.
+
+## Conversation set
+
+```sh
+uv run --locked python scripts/generate_conversations.py --set data/generated/seed-42
+```
+
+Writes `conversations.json` to the set folder: 10 scripted conversations of 3 or 4 turns, each turn with the expected answer intent and the facts it must and must not contain, copied from the ground truth. Format: [conversation set design](docs/design/conversations.md).
 
 ## Assistant (chat)
 

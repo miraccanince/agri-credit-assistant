@@ -21,11 +21,16 @@ TEMPLATE_NOTE = (
 SECTIONS = ("extraction", "findings")
 
 
-def evaluation_report(set_folder: Path, db_path: Path, findings: list[dict]) -> dict:
-    db = read_only(db_path)
-    truths = {
+def load_truths(set_folder: Path) -> dict[str, dict]:
+    """Each pack's ground truth, by pack label."""
+    return {
         p.parent.name: json.loads(p.read_text()) for p in set_folder.glob(f"packs/*/{GROUND_TRUTH}")
     }
+
+
+def evaluation_report(set_folder: Path, db_path: Path, findings: list[dict]) -> dict:
+    db = read_only(db_path)
+    truths = load_truths(set_folder)
     stored = [row[0] for row in db.execute("SELECT DISTINCT pack FROM extracted_records")]
 
     counts: dict[str, Counter] = {}
