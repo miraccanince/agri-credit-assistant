@@ -173,7 +173,7 @@ class ChatModel(Protocol):
 
 - `context` holds the latest user message, the tool catalogue, the bound applicant, the rows returned this turn and the last refusal reason. The model returns one JSON action; code parses and validates it.
 - **Fake model:** replays a script file of actions, a list per turn (`FAKE_MODEL_SCRIPT`). Running out of script is an error. It tests the loop, validation and rendering, not answer quality.
-- **Ollama:** one `POST /api/chat` per action with `format` set to the action JSON schema (structured output), `stream` off. Model and host from config. Called through the standard library (`urllib`), so no client dependency.
+- **Ollama:** one `POST /api/chat` per action with `format` set to the action JSON schema (structured output), `stream` and thinking off, temperature 0, a fixed system prompt and the context as JSON (`agents/models.py`). Model and host from config. Called through the standard library (`urllib`), so no client dependency.
 
 | Setting | Default | Meaning |
 |---|---|---|
