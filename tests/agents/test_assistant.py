@@ -199,6 +199,7 @@ def test_missing_data_allows_only_cannot_answer_which_lists_what_is_missing(stor
     assert "data is missing this turn" in state["turn"]["refusals"][0]
     lines = state["answer"].splitlines()
     assert lines[1] == "Cannot answer: missing data."
+    assert state["turn"]["stop_reason"] == "missing data"  # the rendered reason, for evaluation
     assert lines[2].startswith("- missing stated_hectares: ")
     assert lines[2].endswith("(application_form.pdf, column value, page 1, row 2, table summary)")
 
