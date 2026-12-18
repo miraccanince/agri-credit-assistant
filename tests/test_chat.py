@@ -123,11 +123,27 @@ def test_an_unreachable_ollama_is_a_clear_error():
         OllamaModel("m", "http://127.0.0.1:9", timeout=2).next_action({"turn": 1})
 
 
+def real_model(environ) -> OllamaModel:
+    """The Ollama model of the environment, whatever ASSISTANT_MODEL says."""
+    model = model_from_env({**environ, "ASSISTANT_MODEL": "ollama"})
+    assert isinstance(model, OllamaModel)
+    return model
+
+
+def test_the_real_model_test_cannot_run_on_the_fake_backend(tmp_path):
+    script = tmp_path / "script.json"
+    script.write_text("[]")
+    with pytest.raises(ValueError, match="needs OLLAMA_MODEL"):
+        real_model({"ASSISTANT_MODEL": "fake", "FAKE_MODEL_SCRIPT": str(script)})
+    fake_too = {"ASSISTANT_MODEL": "fake", "FAKE_MODEL_SCRIPT": str(script), "OLLAMA_MODEL": "m"}
+    assert isinstance(real_model(fake_too), OllamaModel)
+
+
 @pytest.mark.ollama
 def test_a_real_model_reviews_pack_10_with_findings_and_sources_checked_in_code(ingested):
     blind, db = ingested
     with connections(blind, db) as (con, bank):
-        graph = build(con, bank, model_from_env(), 6)
+        graph = build(con, bank, real_model(os.environ), 6)
         state = ask(graph, "ollama", "review pack-10")
         expected = [f for f in rules.run(con, bank) if f["pack"] == "pack-10"]
     assert state["turn"]["intent"] == "findings", state["answer"]

@@ -53,7 +53,10 @@ Intents:
 - no_findings: the review run this turn is complete without findings; refs []
 - values: cite the value or loan refs returned this turn
 - cannot_answer: refs []; when the question is out of scope or data is missing
-Cite only refs listed in `rows`. When `rows` is empty, run a tool first.
+Cite only refs listed in `rows`. `steps` counts the tools run this turn; when it is 0, run a
+tool first. A tool can return no rows: `review` is this turn's review (null until one runs),
+with its completeness and finding refs. After a review, answer from it: findings when it has
+refs or is partial, no_findings when it is complete with no refs. Do not repeat a tool.
 When `refusal` is set, your previous action was refused for that reason."""
 
 # Structured output: one of the two action shapes, nothing else.

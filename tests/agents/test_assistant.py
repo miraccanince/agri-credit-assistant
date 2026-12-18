@@ -3,7 +3,7 @@ import json
 import pytest
 
 from agri_credit.agents.assistant import ask, build, max_steps
-from agri_credit.agents.models import FakeModel
+from agri_credit.agents.models import SYSTEM_PROMPT, FakeModel
 from agri_credit.agents.steps import BOUND
 from agri_credit.tools import rules
 
@@ -234,3 +234,20 @@ def test_max_steps_is_a_positive_integer_with_a_default_of_six(value, expected):
             max_steps(environ)
     else:
         assert max_steps(environ) == expected
+
+
+@pytest.mark.parametrize(("store", "completeness"), [(0, "complete"), (1, "partial")])
+def test_after_a_review_without_rows_the_model_sees_the_review(stores, store, completeness):
+    db, bank = stores[store], stores[2]
+    answer = {"intent": "no_findings" if completeness == "complete" else "findings", "refs": []}
+    state, model = chat(db, bank, [REVIEW, answer], "review pack-03")
+    before, after = model.contexts
+    assert (before["steps"], before["review"], before["rows"]) == (0, None, [])
+    assert (after["steps"], after["rows"]) == (1, [])
+    assert after["review"]["completeness"] == completeness and after["review"]["refs"] == []
+    assert state["turn"]["refusals"] == []
+
+
+def test_the_system_prompt_answers_from_a_review_without_rows():
+    assert "When `rows` is empty, run a tool first" not in SYSTEM_PROMPT
+    assert "no_findings when it is complete with no refs" in SYSTEM_PROMPT
