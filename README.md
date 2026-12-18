@@ -48,15 +48,26 @@ Scores the extracted records in `--db` and the findings in `--findings` against 
 
 A ratio with no data is reported as undefined. Each report lists the seed and the commands that produced it.
 
-## Assistant settings
+## Assistant (chat)
 
-The assistant loop (`src/agri_credit/agents/`) reviews one applicant per conversation; every fact it shows is rendered by code with its source. It has no terminal command yet. Settings are read from the environment; `.env.example` lists them with their defaults.
+```sh
+ASSISTANT_MODEL=fake FAKE_MODEL_SCRIPT=path/to/script.json \
+  uv run --locked python scripts/chat.py --set data/generated/seed-42 --db results/packs.sqlite
+```
+
+Chats about one applicant at a time in the terminal, one conversation per run: each input line is a turn; `exit` or end of input ends it. Start with `review <pack, farm id or business name>`; follow up with a filter such as `only the hectares ones`. The model only proposes the next action; code resolves the applicant, validates every action, runs the read tools and writes the answer, every fact with its source. Contract: [assistant design](docs/design/assistant.md).
+
+The fake model replays a JSON script: a list per turn of actions, as in `tests/test_chat.py`. With a local [Ollama](https://ollama.com) server, set `ASSISTANT_MODEL=ollama` and `OLLAMA_MODEL` to an installed model instead.
+
+Settings are read from the environment; `.env.example` lists them with their defaults.
 
 | Setting | Default | Meaning |
 |---|---|---|
+| `ASSISTANT_MODEL` | `fake` | `fake` or `ollama` |
+| `FAKE_MODEL_SCRIPT` | none | path of the fake model's script; required with `fake` |
+| `OLLAMA_MODEL` | none | Ollama model name; required with `ollama` |
+| `OLLAMA_HOST` | `http://localhost:11434` | Ollama server |
 | `MAX_STEPS` | `6` | tool steps per user turn, a positive integer; a further step ends the turn with "cannot answer" |
-
-Contract: [assistant design](docs/design/assistant.md).
 
 ## Tests and lint
 
@@ -66,7 +77,7 @@ uv run --locked ruff check
 uv run --locked ruff format --check
 ```
 
-Tests marked `ollama` need a real local model and are deselected by default. Run them with `uv run --locked pytest -m ollama`.
+Tests marked `ollama` need a real local model and are deselected by default. Run them with `ASSISTANT_MODEL=ollama OLLAMA_MODEL=<model> uv run --locked pytest -m ollama`.
 
 ## Commit message hook
 

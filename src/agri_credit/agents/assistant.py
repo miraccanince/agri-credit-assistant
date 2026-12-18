@@ -93,6 +93,8 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
             "applicant": state["farm"],
             "rows": [r for r in state["result_set"]["rows"] if r["ref"] in fresh],
             "missing": turn["missing"],
+            "steps": turn["steps"],
+            "review": _review_context(turn["review"]),
             "refusal": turn["refusals"][-1] if turn["refusals"] else None,
         }
         return {"proposal": model.next_action(context)}
@@ -224,6 +226,13 @@ def previous_result(result_set: dict) -> list[dict]:
     """The rows of the current result set's latest turn that ran tools: what a filter reads.
     Empty when that turn's tools returned no rows; older rows never count."""
     return [r for r in result_set["rows"] if r["turn"] == result_set["tool_turn"]]
+
+
+def _review_context(review: dict | None) -> dict | None:
+    """This turn's review as the model sees it: completeness, finding refs, skipped checks."""
+    if review is None:
+        return None
+    return {k: review[k] for k in ("completeness", "refs", "skipped")}
 
 
 def _recursion_limit(limit: int) -> int:
