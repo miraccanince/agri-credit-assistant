@@ -11,12 +11,19 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from agri_credit.agents.assistant import ask, build
+from agri_credit.agents.assistant import build
 from agri_credit.agents.models import ChatModel, FakeModel
 from agri_credit.ingestion import ingest
 from agri_credit.ingestion.store import read_only
 
-CHECKS = ("error", "farm", "intent", "stop", "required", "forbidden")
+CHECKS = ("error", "blocked", "farm", "intent", "stop", "required", "forbidden")
+UNMEASURED = {
+    "seconds": None,
+    "model_calls": 0,
+    "model_seconds": 0.0,
+    "steps": None,
+    "tool_step_seconds": [],
+}
 DIFFICULTIES = ("easy", "medium", "hard")
 
 
@@ -100,34 +107,72 @@ def ingest_blanked(set_folder: Path, db_path: Path, blank: list[dict]) -> None:
 
 
 def replay(conversation: dict, db, bank, model: ChatModel, limit: int) -> list[dict]:
+    """Every turn of one conversation, observed and scored. After a model error the
+    conversation's state is unknown, so its later turns are not run: they fail with `blocked`
+    and carry no timings."""
     timed = TimedModel(model)
     graph = build(db, bank, timed, limit)
-    observed = []
+    observed, error = [], None
     for number, expected in enumerate(conversation["turns"], start=1):
-        calls = len(timed.calls)
-        start = time.perf_counter()
-        try:
-            state, error = ask(graph, conversation["id"], expected["message"]), None
-        except RuntimeError as failure:  # a fake script that ran out, or Ollama unreachable
-            state, error = None, str(failure)
-        seconds = time.perf_counter() - start
         result = {
             "conversation": conversation["id"],
             "difficulty": conversation["difficulty"],
             "turn": number,
             "message": expected["message"],
-            "seconds": seconds,
-            "model_calls": len(timed.calls) - calls,
-            "model_seconds": sum(timed.calls[calls:]),
         }
         if error:
-            observed.append({**result, "failed": ["error"], "error": error, "steps": None})
-            break  # the conversation's state is unknown after an error
+            observed.append({**result, **UNMEASURED, "failed": ["blocked"]})
+            continue
+        calls = len(timed.calls)
+        start = time.perf_counter()
+        try:
+            state, tool_steps = timed_turn(graph, conversation["id"], expected["message"])
+        except RuntimeError as failure:  # a fake script that ran out, or Ollama unreachable
+            error = str(failure)
+        result.update(
+            seconds=time.perf_counter() - start,
+            model_calls=len(timed.calls) - calls,
+            model_seconds=sum(timed.calls[calls:]),
+        )
+        if error:
+            observed.append(
+                {
+                    **result,
+                    "steps": None,
+                    "tool_step_seconds": [],
+                    "failed": ["error"],
+                    "error": error,
+                }
+            )
+            continue
         answer = observation(state)
         failed = score(expected, answer)  # before the rows are reduced to refs
         rows = answer.pop("rows")
-        observed.append({**result, **answer, "refs": [r["ref"] for r in rows], "failed": failed})
+        observed.append(
+            {
+                **result,
+                **answer,
+                "tool_step_seconds": tool_steps,
+                "refs": [r["ref"] for r in rows],
+                "failed": failed,
+            }
+        )
     return observed
+
+
+def timed_turn(graph, conversation: str, message: str) -> tuple[dict, list[float]]:
+    """One turn, as `ask` runs it, and the duration of each executed tool step: from the update
+    of the node before it (the validate node that accepted the step) to the run_tool node's
+    update. That is the read tool plus the graph's bookkeeping for the step; model calls,
+    refusals and the final answer are not tool steps."""
+    config = {"configurable": {"thread_id": conversation}}
+    tool_steps, last = [], time.perf_counter()
+    for update in graph.stream({"messages": [message]}, config, stream_mode="updates"):
+        now = time.perf_counter()
+        if "run_tool" in update:
+            tool_steps.append(now - last)
+        last = now
+    return graph.get_state(config).values, tool_steps
 
 
 def observation(state: dict) -> dict:
@@ -200,17 +245,26 @@ def summary(turns: list[dict]) -> dict:
 def _group(turns: list[dict]) -> dict:
     passed = sum(not t["failed"] for t in turns)
     calls = sum(t["model_calls"] for t in turns)
-    scored = [t for t in turns if t["steps"] is not None]
+    ran = [t for t in turns if t["steps"] is not None]
+    timed = [t for t in turns if t["seconds"] is not None]
+    tool_steps = [s for t in turns for s in t["tool_step_seconds"]]
     return {
         "turns": len(turns),
         "passed": passed,
         "completion": passed / len(turns) if turns else None,
         "failed_checks": {c: sum(c in t["failed"] for t in turns) for c in CHECKS},
-        "tool_steps_per_turn": sum(t["steps"] for t in scored) / len(scored) if scored else None,
+        "tool_steps_per_turn": _mean([t["steps"] for t in ran]),
+        "tool_steps": len(tool_steps),
+        "seconds_per_tool_step": _mean(tool_steps),
+        "max_seconds_per_tool_step": max(tool_steps) if tool_steps else None,
         "model_calls": calls,
-        "seconds_per_turn": sum(t["seconds"] for t in turns) / len(turns) if turns else None,
         "seconds_per_model_call": sum(t["model_seconds"] for t in turns) / calls if calls else None,
+        "seconds_per_turn": _mean([t["seconds"] for t in timed]),
     }
+
+
+def _mean(values: list[float]) -> float | None:
+    return sum(values) / len(values) if values else None
 
 
 def write(report: dict, out: Path) -> list[Path]:
@@ -228,16 +282,31 @@ def markdown(report: dict) -> str:
         f"Model: {report['model']}. Seed {report['seed']}, at most {report['max_steps']} tool "
         "steps per turn.",
         "",
-        "| Group | Turns | Passed | Completion | Tool steps per turn | Seconds per turn "
-        "| Seconds per model call |",
-        "|---|---|---|---|---|---|---|",
+        "| Group | Turns | Passed | Completion | Tool steps per turn | Seconds per tool step "
+        "| Max seconds per tool step | Seconds per model call | Seconds per turn |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for name, group in report["summary"].items():
+        numbers = [
+            group[k]
+            for k in (
+                "tool_steps_per_turn",
+                "seconds_per_tool_step",
+                "max_seconds_per_tool_step",
+                "seconds_per_model_call",
+                "seconds_per_turn",
+            )
+        ]
         lines.append(
-            f"| {name} | {group['turns']} | {group['passed']} | {_ratio(group['completion'])} "
-            f"| {_number(group['tool_steps_per_turn'])} | {_number(group['seconds_per_turn'])} "
-            f"| {_number(group['seconds_per_model_call'])} |"
+            f"| {name} | {group['turns']} | {group['passed']} | {_ratio(group['completion'])} | "
+            + " | ".join(_number(n) for n in numbers)
+            + " |"
         )
+    lines += [
+        "",
+        "A tool step runs from the validate node that accepted it to the end of the run_tool "
+        "node. Model calls include refusals and final answers. Blocked turns have no timings.",
+    ]
     lines += ["", "## Failed turns", ""]
     failed = [t for t in report["turns"] if t["failed"]]
     lines += [

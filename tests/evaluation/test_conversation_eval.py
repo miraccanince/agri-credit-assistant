@@ -19,6 +19,7 @@ from agri_credit.tools import read
 from agri_credit.tools.rules import BANK_RECORDS
 
 SCRIPT = Path(__file__).parent / "fake_conversations.json"
+REVIEW = {"tool": "review", "params": {}}
 
 
 @pytest.fixture(scope="module")
@@ -64,9 +65,9 @@ def test_a_wrong_answer_fails_its_checks_and_a_script_that_runs_out_ends_the_con
     folder, db_path = evaluation_set
     _, _, bank = stores
     clean = conversation(folder, "clean-review")
-    review, loans = {"tool": "review", "params": {}}, {"tool": "bank_loans", "params": {}}
+    loans = {"tool": "bank_loans", "params": {}}
     wrong = [
-        [review, {"intent": "no_findings", "refs": []}],
+        [REVIEW, {"intent": "no_findings", "refs": []}],
         [],
         [loans, {"intent": "values", "refs": ["s1.r1"]}],  # leaves out the second loan
     ]
@@ -165,14 +166,45 @@ def test_a_blanked_value_is_rejected_at_ingestion_and_reported_missing(sets, tmp
     assert read.review(db, bank, "F-010")["completeness"] == "partial"
 
 
-def test_ratios_without_turns_or_model_calls_are_undefined():
-    turn = {"difficulty": "easy", "failed": ["error"], "steps": None}
-    groups = summary([{**turn, "seconds": 0.5, "model_calls": 0, "model_seconds": 0.0}])
+def test_an_early_error_blocks_the_later_turns_which_still_count_in_completion(
+    evaluation_set, stores
+):
+    folder, db_path = evaluation_set
+    _, _, bank = stores
+    db = read_only(db_path)
 
-    assert groups["easy"]["completion"] == 0.0
-    assert groups["easy"]["seconds_per_model_call"] is None
+    turns = replay(conversation(folder, "clean-review"), db, bank, FakeModel([]), 6)
+    assert [t["failed"] for t in turns] == [["error"], ["blocked"], ["blocked"]]
+    assert [t["seconds"] is None for t in turns] == [False, True, True]
+
+    groups = summary(turns)
+    assert groups["easy"]["turns"] == 3 and groups["easy"]["completion"] == 0.0
+    assert groups["easy"]["failed_checks"]["blocked"] == 2
+    assert groups["easy"]["seconds_per_turn"] == turns[0]["seconds"]
     assert groups["easy"]["tool_steps_per_turn"] is None
     assert groups["hard"]["completion"] is None
+
+
+def test_only_executed_tool_steps_are_timed(evaluation_set, stores):
+    folder, db_path = evaluation_set
+    _, _, bank = stores
+    db = read_only(db_path)
+    retry = [
+        [{"tool": "unknown", "params": {}}, REVIEW, {"intent": "no_findings", "refs": []}],
+        [],
+        [{"intent": "cannot_answer", "refs": []}],
+    ]
+
+    turns = replay(conversation(folder, "clean-review"), db, bank, FakeModel(retry), 6)
+    assert [t["refusals"] for t in turns] == [1, 0, 0]
+    assert [t["model_calls"] for t in turns] == [3, 0, 1]
+    assert [len(t["tool_step_seconds"]) for t in turns] == [1, 0, 0]
+    assert all(seconds > 0 for seconds in turns[0]["tool_step_seconds"])
+
+    groups = summary(turns)
+    assert groups["easy"]["tool_steps"] == 1
+    assert groups["easy"]["seconds_per_tool_step"] == turns[0]["tool_step_seconds"][0]
+    assert groups["medium"]["seconds_per_tool_step"] is None
 
 
 def test_a_fake_script_must_be_one_script_per_conversation():

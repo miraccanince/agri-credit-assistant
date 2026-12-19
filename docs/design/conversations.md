@@ -76,7 +76,7 @@ Each conversation runs as its own conversation id through the assistant graph, w
 
 - **Blanked values:** a conversation with `blank` runs on a fresh ingest of the set in a temporary folder, where each blanked value is extracted as an empty string. Validation rejects it as it would an unreadable value. The other conversations use `--db`.
 - **Fake model:** `FAKE_MODEL_SCRIPT` holds an object with one script per conversation id, each a list of actions per turn. `tests/evaluation/fake_conversations.json` passes every turn; CI runs it. It shows that the set, the loop and the checks agree, not answer quality.
-- **Errors:** a model error (a fake script that runs out, Ollama unreachable) fails the turn with check `error` and ends that conversation.
+- **Errors:** a model error (a fake script that runs out, Ollama unreachable) fails the turn with check `error`. The conversation's state is then unknown, so its later turns are not run: each fails with check `blocked`, counts in completion and has no timings.
 
 A turn passes when every check passes:
 
@@ -88,7 +88,16 @@ A turn passes when every check passes:
 | `required` | a required fact is not among the answered rows (the cited refs, or a filter's matching refs) or, for `skipped`, not among the skipped checks of a `findings` answer |
 | `forbidden` | a forbidden fact is among the answered rows |
 | `error` | the model call raised an error |
+| `blocked` | an earlier turn of the conversation failed with `error` |
 
 A finding fact matches a finding row with the same type, values, difference (equal as JSON) and the same set of sources. A stated fact matches a row that has its source and the same value. The model writes no answer text, so there is no wording check.
 
-Report, overall and per difficulty: turns, passed turns, completion (passed / turns), failed turns per check, tool steps per turn, model calls, seconds per turn and seconds per model call. A ratio with no data is undefined. Each turn's record keeps the observed farm, intent, stop reason, cited refs, steps, refusals and timings.
+Timings, wall clock (`time.perf_counter`):
+
+| Measure | From | To |
+|---|---|---|
+| tool step | the graph update of the validate node that accepted the step | the update of the run_tool node: the read tool plus the graph's bookkeeping for that step |
+| model call | the call to the model | its reply; refused actions and final answers included |
+| turn | the user message | the end of the graph run |
+
+Report, overall and per difficulty: turns, passed turns, completion (passed / turns, blocked turns included), failed turns per check, tool steps per turn (turns that ran), tool steps, mean and maximum seconds per tool step, model calls, seconds per model call and seconds per turn (measured turns only). A ratio with no data is undefined. Each turn's record keeps the observed farm, intent, stop reason, cited refs, steps, refusals and timings, with one duration per executed tool step.
