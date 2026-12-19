@@ -123,10 +123,10 @@ def replay(conversation: dict, db, bank, model: ChatModel, limit: int) -> list[d
         if error:
             observed.append({**result, **UNMEASURED, "failed": ["blocked"]})
             continue
-        calls = len(timed.calls)
+        calls, tool_steps = len(timed.calls), []
         start = time.perf_counter()
         try:
-            state, tool_steps = timed_turn(graph, conversation["id"], expected["message"])
+            state = timed_turn(graph, conversation["id"], expected["message"], tool_steps)
         except RuntimeError as failure:  # a fake script that ran out, or Ollama unreachable
             error = str(failure)
         result.update(
@@ -138,8 +138,8 @@ def replay(conversation: dict, db, bank, model: ChatModel, limit: int) -> list[d
             observed.append(
                 {
                     **result,
-                    "steps": None,
-                    "tool_step_seconds": [],
+                    "steps": len(tool_steps),  # the tool steps that ran before the error
+                    "tool_step_seconds": tool_steps,
                     "failed": ["error"],
                     "error": error,
                 }
@@ -160,19 +160,20 @@ def replay(conversation: dict, db, bank, model: ChatModel, limit: int) -> list[d
     return observed
 
 
-def timed_turn(graph, conversation: str, message: str) -> tuple[dict, list[float]]:
-    """One turn, as `ask` runs it, and the duration of each executed tool step: from the update
+def timed_turn(graph, conversation: str, message: str, tool_steps: list[float]) -> dict:
+    """One turn, as `ask` runs it; appends the duration of each executed tool step to
+    `tool_steps`, so steps that completed before an error are kept. A step runs from the update
     of the node before it (the validate node that accepted the step) to the run_tool node's
-    update. That is the read tool plus the graph's bookkeeping for the step; model calls,
-    refusals and the final answer are not tool steps."""
+    update: the read tool plus the graph's bookkeeping for the step. Model calls, refusals and
+    the final answer are not tool steps."""
     config = {"configurable": {"thread_id": conversation}}
-    tool_steps, last = [], time.perf_counter()
+    last = time.perf_counter()
     for update in graph.stream({"messages": [message]}, config, stream_mode="updates"):
         now = time.perf_counter()
         if "run_tool" in update:
             tool_steps.append(now - last)
         last = now
-    return graph.get_state(config).values, tool_steps
+    return graph.get_state(config).values
 
 
 def observation(state: dict) -> dict:

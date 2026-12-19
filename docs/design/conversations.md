@@ -76,7 +76,7 @@ Each conversation runs as its own conversation id through the assistant graph, w
 
 - **Blanked values:** a conversation with `blank` runs on a fresh ingest of the set in a temporary folder, where each blanked value is extracted as an empty string. Validation rejects it as it would an unreadable value. The other conversations use `--db`.
 - **Fake model:** `FAKE_MODEL_SCRIPT` holds an object with one script per conversation id, each a list of actions per turn. `tests/evaluation/fake_conversations.json` passes every turn; CI runs it. It shows that the set, the loop and the checks agree, not answer quality.
-- **Errors:** a model error (a fake script that runs out, Ollama unreachable) fails the turn with check `error`. The conversation's state is then unknown, so its later turns are not run: each fails with check `blocked`, counts in completion and has no timings.
+- **Errors:** a model error (a fake script that runs out, Ollama unreachable) fails the turn with check `error`; the tool steps that ran before it keep their count and timings. The conversation's state is then unknown, so its later turns are not run: each fails with check `blocked`, counts in completion and has no timings.
 
 A turn passes when every check passes:
 

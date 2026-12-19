@@ -181,8 +181,24 @@ def test_an_early_error_blocks_the_later_turns_which_still_count_in_completion(
     assert groups["easy"]["turns"] == 3 and groups["easy"]["completion"] == 0.0
     assert groups["easy"]["failed_checks"]["blocked"] == 2
     assert groups["easy"]["seconds_per_turn"] == turns[0]["seconds"]
-    assert groups["easy"]["tool_steps_per_turn"] is None
+    assert groups["easy"]["tool_steps_per_turn"] == 0.0
     assert groups["hard"]["completion"] is None
+
+
+def test_tool_steps_that_ran_before_an_error_are_kept(evaluation_set, stores):
+    folder, db_path = evaluation_set
+    _, _, bank = stores
+    db = read_only(db_path)
+
+    turns = replay(conversation(folder, "clean-review"), db, bank, FakeModel([[REVIEW]]), 6)
+    assert [t["failed"] for t in turns] == [["error"], ["blocked"], ["blocked"]]
+    assert turns[0]["steps"] == 1 and len(turns[0]["tool_step_seconds"]) == 1
+
+    groups = summary(turns)
+    assert groups["easy"]["tool_steps"] == 1
+    assert groups["easy"]["tool_steps_per_turn"] == 1.0
+    assert groups["easy"]["failed_checks"]["error"] == 1
+    assert groups["easy"]["failed_checks"]["blocked"] == 2
 
 
 def test_only_executed_tool_steps_are_timed(evaluation_set, stores):
