@@ -56,6 +56,13 @@ uv run --locked python scripts/generate_conversations.py --set data/generated/se
 
 Writes `conversations.json` to the set folder: 10 scripted conversations of 3 or 4 turns, each turn with the expected answer intent and the facts it must and must not contain, copied from the ground truth. Format: [conversation set design](docs/design/conversations.md).
 
+```sh
+ASSISTANT_MODEL=fake FAKE_MODEL_SCRIPT=tests/evaluation/fake_conversations.json \
+  uv run --locked python scripts/evaluate_conversations.py --set data/generated/seed-42 --db results/packs.sqlite --out results/seed-42
+```
+
+Replays every conversation through the assistant and scores each turn by script checks (farm, intent, stop reason, required and forbidden facts). Writes `conversation_report.json` and `.md` to `--out`: completion, failed checks, tool steps and latency, overall and per difficulty. The model settings are those of the [assistant](#assistant-chat); with `fake`, the script file holds one script per conversation id. Checks: [evaluation](docs/design/conversations.md#evaluation).
+
 ## Assistant (chat)
 
 ```sh
