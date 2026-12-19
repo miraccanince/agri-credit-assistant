@@ -178,11 +178,12 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
         elif turn["intent"] in (None, "cannot_answer"):
             reason = turn["stop_reason"] or ("missing data" if turn["missing"] else "out of scope")
             text = render.cannot_answer(farm, reason, turn["missing"])
+            turn = {**turn, "stop_reason": reason}  # the reason the user read
         else:
             rows = {r["ref"]: r for r in state["result_set"]["rows"]}
             cited = [rows[ref] for ref in turn["answer"]["refs"]]
             text = render.answer(farm, turn["intent"], cited, turn["review"])
-        return {"answer": text}
+        return {"answer": text, "turn": turn}
 
     def after_resolve(state: State) -> str:
         turn = state["turn"]

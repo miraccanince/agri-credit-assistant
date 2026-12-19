@@ -1,0 +1,281 @@
+{
+ "clean-review": [
+  [
+   {
+    "tool": "review",
+    "params": {}
+   },
+   {
+    "intent": "no_findings",
+    "refs": []
+   }
+  ],
+  [],
+  [
+   {
+    "tool": "bank_loans",
+    "params": {}
+   },
+   {
+    "intent": "values",
+    "refs": [
+     "s1.r1",
+     "s1.r2"
+    ]
+   }
+  ]
+ ],
+ "filter-by-type": [
+  [
+   {
+    "tool": "review",
+    "params": {}
+   },
+   {
+    "intent": "findings",
+    "refs": [
+     "s1.r1",
+     "s1.r2",
+     "s1.r3",
+     "s1.r4"
+    ]
+   }
+  ],
+  [],
+  []
+ ],
+ "review-and-values": [
+  [
+   {
+    "tool": "review",
+    "params": {}
+   },
+   {
+    "intent": "findings",
+    "refs": [
+     "s1.r1",
+     "s1.r2"
+    ]
+   }
+  ],
+  [],
+  [
+   {
+    "tool": "list_values",
+    "params": {
+     "entity": "totals"
+    }
+   },
+   {
+    "intent": "values",
+    "refs": [
+     "s1.r3"
+    ]
+   }
+  ]
+ ],
+ "review-then-loans": [
+  [
+   {
+    "tool": "review",
+    "params": {}
+   },
+   {
+    "intent": "findings",
+    "refs": [
+     "s1.r1",
+     "s1.r2",
+     "s1.r3"
+    ]
+   }
+  ],
+  [
+   {
+    "tool": "bank_loans",
+    "params": {}
+   },
+   {
+    "intent": "values",
+    "refs": [
+     "s1.r4",
+     "s1.r5",
+     "s1.r6"
+    ]
+   }
+  ],
+  []
+ ],
+ "repeated-review": [
+  [
+   {
+    "tool": "review",
+    "params": {}
+   },
+   {
+    "intent": "findings",
+    "refs": [
+     "s1.r1",
+     "s1.r2",
+     "s1.r3"
+    ]
+   }
+  ],
+  [
+   {
+    "tool": "review",
+    "params": {}
+   },
+   {
+    "intent": "findings",
+    "refs": [
+     "s1.r4",
+     "s1.r5",
+     "s1.r6"
+    ]
+   }
+  ],
+  []
+ ],
+ "form-values-and-scope": [
+  [
+   {
+    "tool": "review",
+    "params": {}
+   },
+   {
+    "intent": "findings",
+    "refs": [
+     "s1.r1",
+     "s1.r2"
+    ]
+   }
+  ],
+  [
+   {
+    "tool": "farm_facts",
+    "params": {}
+   },
+   {
+    "intent": "values",
+    "refs": [
+     "s1.r6",
+     "s1.r7"
+    ]
+   }
+  ],
+  [
+   {
+    "intent": "cannot_answer",
+    "refs": []
+   }
+  ]
+ ],
+ "switch-applicant": [
+  [
+   {
+    "tool": "review",
+    "params": {}
+   },
+   {
+    "intent": "findings",
+    "refs": [
+     "s1.r1"
+    ]
+   }
+  ],
+  [
+   {
+    "tool": "review",
+    "params": {}
+   },
+   {
+    "intent": "findings",
+    "refs": [
+     "s2.r1",
+     "s2.r2",
+     "s2.r3",
+     "s2.r4"
+    ]
+   }
+  ],
+  [],
+  []
+ ],
+ "unknown-applicant": [
+  [],
+  [],
+  [
+   {
+    "tool": "review",
+    "params": {}
+   },
+   {
+    "intent": "findings",
+    "refs": [
+     "s1.r1",
+     "s1.r2"
+    ]
+   }
+  ],
+  []
+ ],
+ "missing-value": [
+  [
+   {
+    "tool": "review",
+    "params": {}
+   },
+   {
+    "intent": "findings",
+    "refs": [
+     "s1.r1",
+     "s1.r2",
+     "s1.r3"
+    ]
+   }
+  ],
+  [
+   {
+    "tool": "farm_facts",
+    "params": {}
+   },
+   {
+    "intent": "cannot_answer",
+    "refs": []
+   }
+  ],
+  [
+   {
+    "tool": "bank_loans",
+    "params": {}
+   },
+   {
+    "intent": "values",
+    "refs": [
+     "s1.r8",
+     "s1.r9"
+    ]
+   }
+  ]
+ ],
+ "filter-bounds": [
+  [
+   {
+    "tool": "review",
+    "params": {}
+   },
+   {
+    "intent": "findings",
+    "refs": [
+     "s1.r1",
+     "s1.r2",
+     "s1.r3",
+     "s1.r4"
+    ]
+   }
+  ],
+  [],
+  [],
+  []
+ ]
+}

@@ -43,7 +43,7 @@ Set by code only, except `proposal`. The model sees the latest user message, the
 | `farm` | bound applicant: `farm_id`, `pack`, `business_name`; null until resolved |
 | `result_set` | current set: `id` (`s1`, `s2`, ...), `farm_id`, `rows` by reference (each with the `turn` that produced it), `review` (the last review's finding refs, completeness and turn, or null) |
 | `next_set` | counter for result set ids, never reused within a conversation |
-| `turn` | this turn only: its number, `kind` (`switch`, `filter` or `question`, from the resolve node), `steps` taken, `refusals` with reasons, `fresh` (refs returned by tools this turn), `review` (this turn's review, or null), `missing` (missing entries returned this turn), `intent` (the accepted answer intent), `filtered` (the parsed predicate and matching refs on a filter turn, or null), `stop_reason` |
+| `turn` | this turn only: its number, `kind` (`switch`, `filter` or `question`, from the resolve node), `steps` taken, `refusals` with reasons, `fresh` (refs returned by tools this turn), `review` (this turn's review, or null), `missing` (missing entries returned this turn), `intent` (the accepted answer intent), `filtered` (the parsed predicate and matching refs on a filter turn, or null), `stop_reason` (after render: the reason a `cannot_answer` answer shows) |
 | `proposal` | the model's last action, before validation |
 | `answer` | the rendered text of the turn |
 

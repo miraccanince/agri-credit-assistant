@@ -1,12 +1,13 @@
 # Conversation set
 
-Contract for the conversation set: scripted user turns with the outcome and facts each answer must have, built by code from the [ground truth](synthetic-data.md). The evaluation that replays and scores it is a separate step. Answers follow the [assistant contract](assistant.md).
+Contract for the conversation set: scripted user turns with the outcome and facts each answer must have, built by code from the [ground truth](synthetic-data.md). The [evaluation](#evaluation) replays it through the assistant and scores each turn. Answers follow the [assistant contract](assistant.md).
 
 ```mermaid
 flowchart LR
     G[ground_truth.json per pack] --> B[generate_conversations.py]
     B --> C[conversations.json]
-    C --> E[evaluation: replay and score each turn]
+    C --> E[evaluate_conversations.py: replay and score each turn]
+    E --> R[conversation_report.json and .md]
 ```
 
 ## Command
@@ -64,3 +65,39 @@ The builder tracks the bound pack and the previous result as the assistant contr
 ## Coverage
 
 10 conversations of 3 or 4 turns over 10 packs: 3 easy (review, type filters, a total, a clean pack), 3 medium (bank loans with a principal filter, a repeated review, form values and an out-of-scope question), 4 hard (applicant switch and a refused ambiguous switch, unknown applicant and a mention outside a switch, a blanked value, numeric filter bounds and a filter that is not understood). The list is in `build()`.
+
+## Evaluation
+
+```sh
+uv run --locked python scripts/evaluate_conversations.py --set data/generated/seed-42 --db results/packs.sqlite --out results/seed-42
+```
+
+Each conversation runs as its own conversation id through the assistant graph, with the model from `ASSISTANT_MODEL` and `MAX_STEPS` as in the terminal chat. Code: `src/agri_credit/evaluation/conversation_eval.py`.
+
+- **Blanked values:** a conversation with `blank` runs on a fresh ingest of the set in a temporary folder, where each blanked value is extracted as an empty string. Validation rejects it as it would an unreadable value. The other conversations use `--db`.
+- **Fake model:** `FAKE_MODEL_SCRIPT` holds an object with one script per conversation id, each a list of actions per turn. `tests/evaluation/fake_conversations.json` passes every turn; CI runs it. It shows that the set, the loop and the checks agree, not answer quality.
+- **Errors:** a model error (a fake script that runs out, Ollama unreachable) fails the turn with check `error`; the tool steps that ran before it keep their count and timings. The conversation's state is then unknown, so its later turns are not run: each fails with check `blocked`, counts in completion and has no timings.
+
+A turn passes when every check passes:
+
+| Check | Fails when |
+|---|---|
+| `farm` | the bound farm after the turn differs from `farm` |
+| `intent` | the rendered intent differs from `intent`; a turn that ends without an accepted intent counts as `cannot_answer` |
+| `stop` | `stop` is set and the rendered stop reason does not start with it |
+| `required` | a required fact is not among the answered rows (the cited refs, or a filter's matching refs) or, for `skipped`, not among the skipped checks of a `findings` answer |
+| `forbidden` | a forbidden fact is among the answered rows |
+| `error` | the model call raised an error |
+| `blocked` | an earlier turn of the conversation failed with `error` |
+
+A finding fact matches a finding row with the same type, values, difference (equal as JSON) and the same set of sources. A stated fact matches a row that has its source and the same value. The model writes no answer text, so there is no wording check.
+
+Timings, wall clock (`time.perf_counter`):
+
+| Measure | From | To |
+|---|---|---|
+| tool step | the graph update of the validate node that accepted the step | the update of the run_tool node: the read tool plus the graph's bookkeeping for that step |
+| model call | the call to the model | its reply; refused actions and final answers included |
+| turn | the user message | the end of the graph run |
+
+Report, overall and per difficulty: turns, passed turns, completion (passed / turns, blocked turns included), failed turns per check, tool steps per turn (turns that ran), tool steps, mean and maximum seconds per tool step, model calls, seconds per model call and seconds per turn (measured turns only). A ratio with no data is undefined. Each turn's record keeps the observed farm, intent, stop reason, cited refs, steps, refusals and timings, with one duration per executed tool step.

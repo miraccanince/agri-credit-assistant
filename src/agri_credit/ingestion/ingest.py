@@ -18,24 +18,25 @@ EXTRACTORS = {
 }
 
 
-def ingest_set(folder: Path, db_path: Path) -> dict[str, int]:
-    """All packs of `folder` into a new database; counts of ingested and rejected packs."""
+def ingest_set(folder: Path, db_path: Path, extractors: dict = EXTRACTORS) -> dict[str, int]:
+    """All packs of `folder` into a new database; counts of ingested and rejected packs.
+    `extractors` maps each document name to its extractor; evaluation passes altered ones."""
     db = store.create(db_path)
     counts = {"ingested": 0, "rejected": 0}
     for pack_folder in sorted((folder / "packs").iterdir()):
         if pack_folder.is_dir():
-            ingested = ingest_pack(db, pack_folder)
+            ingested = ingest_pack(db, pack_folder, extractors)
             counts["ingested" if ingested else "rejected"] += 1
     db.execute("COMMIT")
     db.close()
     return counts
 
 
-def ingest_pack(db: sqlite3.Connection, folder: Path) -> bool:
+def ingest_pack(db: sqlite3.Connection, folder: Path, extractors: dict = EXTRACTORS) -> bool:
     """One pack; False when it is rejected. Its extracted records are stored either way."""
     pack = folder.name
     extracted, errors = [], []
-    for name, extract in EXTRACTORS.items():
+    for name, extract in extractors.items():
         try:
             extracted += extract(folder / name)
         except OSError as error:
