@@ -83,6 +83,40 @@ Settings are read from the environment; `.env.example` lists them with their def
 | `OLLAMA_MODEL` | none | Ollama model name; required with `ollama` |
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server |
 | `MAX_STEPS` | `6` | tool steps per user turn, a positive integer; a further step ends the turn with "cannot answer" |
+| `TRACING` | `off` | `off` or `langfuse` ([traces](#traces)) |
+| `LANGFUSE_BASE_URL` | `http://localhost:3000` | Langfuse server |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | none | project keys; required with `langfuse` |
+
+## Traces
+
+Optional. With Docker running, a self-hosted [Langfuse](https://langfuse.com/self-hosting/deployment/docker-compose) records one trace per question, with a span per graph step and tool call. Nothing leaves the machine.
+
+1. Create `.env` with random secrets and project keys (git-ignored; skip if you already have one):
+
+   ```sh
+   [ -f .env ] || (umask 077; cat > .env <<EOF
+   LANGFUSE_SERVICES_PASSWORD=$(openssl rand -hex 16)
+   LANGFUSE_SALT=$(openssl rand -hex 16)
+   LANGFUSE_ENCRYPTION_KEY=$(openssl rand -hex 32)
+   LANGFUSE_NEXTAUTH_SECRET=$(openssl rand -hex 32)
+   LANGFUSE_UI_PASSWORD=$(openssl rand -hex 8)
+   LANGFUSE_PUBLIC_KEY=pk-lf-$(openssl rand -hex 16)
+   LANGFUSE_SECRET_KEY=sk-lf-$(openssl rand -hex 16)
+   EOF
+   )
+   ```
+
+2. Start the services with `docker compose up -d`, then wait until `curl http://localhost:3000/api/public/health` answers.
+3. Add `TRACING=langfuse` and `--env-file .env` to a chat or evaluation command:
+
+   ```sh
+   TRACING=langfuse ASSISTANT_MODEL=ollama OLLAMA_MODEL=qwen3:8b-q4_K_M \
+     uv run --locked --env-file .env python scripts/chat.py --set data/generated/seed-42 --db results/packs.sqlite
+   ```
+
+4. Open http://localhost:3000 and sign in as `admin@example.com` with `LANGFUSE_UI_PASSWORD` from `.env`.
+
+`docker compose down` stops the services and keeps the traces; `docker compose down -v` also deletes them. The containers are capped at 5.25 GiB together. On a 16 GB machine an 8B model next to them causes heavy swapping, so start Langfuse only when you need traces. What is recorded: [assistant design](docs/design/assistant.md#traces).
 
 ## Tests and lint
 

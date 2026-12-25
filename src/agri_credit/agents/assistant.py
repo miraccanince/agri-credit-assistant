@@ -12,6 +12,7 @@ import sqlite3
 from dataclasses import asdict
 from typing import Annotated, TypedDict
 
+from langchain_core.runnables import RunnableLambda
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 
@@ -125,14 +126,17 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
         step = turn.pop("step")
         farm_id = state["farm"]["farm_id"]
         tool, params = step["tool"], step["params"]
-        if tool == "review":
-            result = read.review(db, bank, farm_id)
-        elif tool == "bank_loans":
-            result = read.bank_loans(bank, farm_id)
-        elif tool == "farm_facts":
-            result = read.farm_facts(db, farm_id)
-        else:
-            result = read.list_values(db, farm_id, params["entity"])
+
+        def call(params: dict) -> dict:
+            if tool == "review":
+                return read.review(db, bank, farm_id)
+            if tool == "bank_loans":
+                return read.bank_loans(bank, farm_id)
+            if tool == "farm_facts":
+                return read.farm_facts(db, farm_id)
+            return read.list_values(db, farm_id, params["entity"])
+
+        result = RunnableLambda(call, name=tool).invoke(params)  # its own span in a trace
 
         start = len(result_set["rows"]) + 1
         rows = [
