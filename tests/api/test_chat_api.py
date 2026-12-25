@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from agri_credit.agents.assistant import ask, build
 from agri_credit.agents.models import FakeModel
 from agri_credit.api.app import MAX_MESSAGE, create_app
+from agri_credit.api.sources import Sources
 from agri_credit.ingestion import ingest
 from agri_credit.ingestion.store import read_only
 from agri_credit.tools.rules import BANK_RECORDS
@@ -28,8 +29,9 @@ def files(sets, tmp_path_factory):
 class Client:
     def __init__(self, files, script):
         self.model = FakeModel(script)
-        app = create_app(lambda: build(*map(read_only, files), self.model, 6), UI)
-        self.http = TestClient(app)
+        db, bank = files
+        graph = lambda: build(read_only(db), read_only(bank), self.model, 6)  # noqa: E731
+        self.http = TestClient(create_app(graph, Sources(bank.parent, db), UI))
 
     def send(self, message, conversation="c1"):
         body = {"conversation": conversation, "message": message}

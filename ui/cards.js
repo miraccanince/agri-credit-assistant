@@ -29,7 +29,16 @@ function sourceText({ file, ...place }) {
   return [file, ...Object.entries(place).map(([name, value]) => `${name} ${value}`)].join(", ");
 }
 
-const sourceLine = source => make("div", "source", sourceText(source));
+// Opens the source in the panel (source.js); the event leaves the chat block's shadow tree.
+function sourceLine(source) {
+  const button = make("button", "source", sourceText(source));
+  button.type = "button";
+  button.addEventListener("click", () => {
+    const pack = button.closest(".answer").dataset.pack;
+    button.dispatchEvent(new CustomEvent("open-source", { bubbles: true, composed: true, detail: { pack, source } }));
+  });
+  return button;
+}
 
 function findingCard({ data, sources }) {
   const list = make("dl");
@@ -92,6 +101,7 @@ function answerCard(answer, steps) {
   }
   if (answer.applicant) {
     const { business_name, farm_id, pack } = answer.applicant;
+    root.dataset.pack = pack;
     root.append(make("p", "applicant", business_name || farm_id, make("span", "", ` ${farm_id}, ${pack}`)));
   }
   root.append(make("p", "summary", summary(answer)));

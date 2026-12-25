@@ -14,6 +14,7 @@ import uvicorn
 from agri_credit.agents.assistant import build, max_steps
 from agri_credit.agents.models import model_from_env
 from agri_credit.api.app import create_app
+from agri_credit.api.sources import Sources
 from agri_credit.ingestion.store import read_only
 from agri_credit.tools.rules import BANK_RECORDS
 
@@ -33,7 +34,8 @@ def main(argv: list[str] | None = None) -> None:
         bank = read_only(args.set_folder / BANK_RECORDS)
         return build(read_only(args.db), bank, model, limit)
 
-    uvicorn.run(create_app(open_graph, UI), host=args.host, port=args.port)
+    sources = Sources(args.set_folder, args.db)
+    uvicorn.run(create_app(open_graph, sources, UI), host=args.host, port=args.port)
 
 
 if __name__ == "__main__":
