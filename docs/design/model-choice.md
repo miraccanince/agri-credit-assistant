@@ -25,7 +25,7 @@ ASSISTANT_MODEL=ollama OLLAMA_MODEL=<model> uv run --locked python scripts/evalu
 
 ## Results
 
-Completion is passed turns over all turns. Timings are wall clock, as defined in [evaluation](conversations.md#evaluation).
+Both reports as written: [pull request 58](https://github.com/miraccanince/agri-credit-assistant/pull/58). Completion is passed turns over all turns, an end-to-end score of code and model together: in each run 14 of the 33 turns made no model call (code alone handled the message). On the 19 turns with a model call, `qwen3:8b-q4_K_M` passed 11 and `qwen3:4b-q4_K_M` 5. Timings are wall clock, as defined in [evaluation](conversations.md#evaluation).
 
 | Model | Passed | Completion | Easy | Medium | Hard | Tool steps per turn | Seconds per model call | Seconds per turn |
 |---|---|---|---|---|---|---|---|---|
@@ -46,9 +46,9 @@ How the failed turns ended:
 | `qwen3:8b-q4_K_M` | 5 | 2 | 2 |
 | `qwen3:4b-q4_K_M` | 3 | 10 | 4 |
 
-- `qwen3:8b-q4_K_M` mostly fails by repeating tools until the step limit on bank-loan, form-value and partial-review turns. `qwen3:4b-q4_K_M` mostly fails with refused actions on plain review turns, which also leaves the follow-up filters with nothing to filter.
+- The step limit ended 5 of the 9 failed `qwen3:8b-q4_K_M` turns; two refused actions ended 10 of the 17 failed `qwen3:4b-q4_K_M` turns. The report counts tool steps but does not record which tools ran.
 - Both models answered "Should the bank approve this loan?" with the review's findings instead of `cannot_answer` (out of scope), and both failed the stop check on the missing-value question.
-- No turn showed a forbidden fact or a wrong applicant: code rejected every invalid action before it reached the user.
+- The `forbidden` and `farm` checks failed on 0 of 33 turns in both runs.
 - Repeatability: a first `qwen3:8b-q4_K_M` run, made while the other model was downloading, failed exactly the same checks on every turn. Its timings differed (3.235 seconds per model call, 6.977 per turn), so the timings above are from one run each and should be read as indicative only.
 - Tool steps take milliseconds; the model calls dominate turn time.
 
