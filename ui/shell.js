@@ -87,6 +87,7 @@ function open(id) {
   freshChat(current, item ? item.messages : []);
   setChatting(Boolean(item));
   document.body.classList.remove("show-chats");
+  closeSource();
   renderList();
 }
 
