@@ -43,7 +43,7 @@ Set by code only, except `proposal`. The model sees the latest user message, the
 | `farm` | bound applicant: `farm_id`, `pack`, `business_name`; null until resolved |
 | `result_set` | current set: `id` (`s1`, `s2`, ...), `farm_id`, `rows` by reference (each with the `turn` that produced it), `review` (the last review's finding refs, completeness and turn, or null) |
 | `next_set` | counter for result set ids, never reused within a conversation |
-| `turn` | this turn only: its number, `kind` (`switch`, `filter` or `question`, from the resolve node), `steps` taken, `refusals` with reasons, `fresh` (refs returned by tools this turn), `review` (this turn's review, or null), `missing` (missing entries returned this turn), `intent` (the accepted answer intent), `filtered` (the parsed predicate and matching refs on a filter turn, or null), `stop_reason` (after render: the reason a `cannot_answer` answer shows) |
+| `turn` | this turn only: its number, `kind` (`switch`, `filter` or `question`, from the resolve node), `steps` taken, `ran` (the tool steps that ran), `refusals` with reasons, `fresh` (refs returned by tools this turn), `review` (this turn's review, or null), `missing` (missing entries returned this turn), `intent` (the accepted answer intent), `filtered` (the parsed predicate and matching refs on a filter turn, or null), `stop_reason` (after render: the reason a `cannot_answer` answer shows) |
 | `proposal` | the model's last action, before validation |
 | `answer` | the rendered text of the turn |
 
@@ -83,7 +83,8 @@ An action is a JSON object with exactly the keys `tool` and `params` (a tool ste
 2. a parameter is unknown, missing or of the wrong type, or a value is outside its enumeration;
 3. it carries a farm id or pack parameter (reason: "the applicant is bound by the conversation");
 4. no applicant is bound;
-5. it would exceed `MAX_STEPS`.
+5. the same tool already ran this turn with the same parameters (its rows are still in the context, so running it again adds nothing);
+6. it would exceed `MAX_STEPS`.
 
 An action that is neither a valid tool step nor an answer is refused (reason: "not an action"). This includes invalid JSON.
 
@@ -182,6 +183,27 @@ class ChatModel(Protocol):
 | `OLLAMA_MODEL` | none | Ollama model name; required with `ollama`, never hardcoded |
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server |
 | `MAX_STEPS` | `6` | tool steps per turn |
+
+## Repeated tool calls
+
+The first measured run (`qwen3:8b-q4_K_M`, code `858c3ff`) had 9 failed turns; 5 ended at the step limit, because the model kept calling the tool it had just run. Two changes address this:
+
+- code refuses a tool that already ran this turn with the same parameters, and the reason tells the model to answer from the rows it has;
+- the prompt says when to answer after a value lookup, as it already did for a review.
+
+Same set, settings and machine, one run each ([reports](https://github.com/miraccanince/agri-credit-assistant/pull/68)):
+
+| `qwen3:8b-q4_K_M` | Passed | Easy | Medium | Hard | Ended at the step limit | Tool steps per turn |
+|---|---|---|---|---|---|---|
+| before | 24 / 33 | 8 / 9 | 6 / 9 | 10 / 15 | 5 | 1.485 |
+| refusal only | 25 / 33 | 8 / 9 | 6 / 9 | 11 / 15 | 0 | 0.576 |
+| refusal with a direct reason, and the prompt | 30 / 33 | 8 / 9 | 8 / 9 | 14 / 15 | 0 | 0.576 |
+
+- Seven turns were fixed and one got worse: for "What is the machinery list total?" the model now cites the rows of single machines and leaves out the total.
+- Still failing: that turn, "Should the bank approve this loan?" (answered with findings instead of out of scope), and a question about a missing value (ends as a refused step instead of missing data).
+- **The changes were chosen by looking at failures on this same set**, and other wordings were tried on four of its questions first. 30 of 33 is therefore not an estimate for new questions.
+- Tried and dropped: not offering a tool again after it ran (the model called every other tool instead), and showing the model the list of tools that ran (it then answered "no findings" on a review with findings, which code refused).
+- `qwen3:4b-q4_K_M` was not run again.
 
 ## Tests this contract requires
 
