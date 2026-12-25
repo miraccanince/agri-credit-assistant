@@ -1,7 +1,7 @@
 # agri-credit-assistant
 
 Plan: [docs/roadmap.md](docs/roadmap.md).
-Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md), [conversation set](docs/design/conversations.md), [API](docs/design/api.md).
+Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md), [conversation set](docs/design/conversations.md), [API](docs/design/api.md), [web chat](docs/design/web-chat.md).
 
 ## Setup
 
@@ -84,14 +84,18 @@ Settings are read from the environment; `.env.example` lists them with their def
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server |
 | `MAX_STEPS` | `6` | tool steps per user turn, a positive integer; a further step ends the turn with "cannot answer" |
 
-## Chat API
+## Web chat
+
+![Findings of one application, each value with its source](docs/images/review.png)
 
 ```sh
 ASSISTANT_MODEL=ollama OLLAMA_MODEL=qwen3:8b-q4_K_M \
   uv run --locked python scripts/serve.py --set data/generated/seed-42 --db results/packs.sqlite
 ```
 
-Serves the same assistant on `http://127.0.0.1:8000` (`--host` and `--port` change it); the settings are those of the [terminal chat](#assistant-chat). `POST /api/chat` takes one message and streams the turn as JSON lines, the steps first and then the answer with its sources:
+Open http://127.0.0.1:8000 and pick a suggested review. It is the same assistant as in the terminal, with the same [settings](#assistant-chat); `--host` and `--port` change the address. Design: [web chat](docs/design/web-chat.md).
+
+The page uses `POST /api/chat`, which takes one message and streams the turn as JSON lines, the steps first and then the answer with its sources:
 
 ```sh
 curl -N http://127.0.0.1:8000/api/chat -H 'Content-Type: application/json' \

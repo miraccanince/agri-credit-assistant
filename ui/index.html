@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Application review</title>
+<link rel="stylesheet" href="shell.css">
+<!-- chat.js must be a classic script (not type="module"): it finds chat.css next to itself. -->
+<script defer src="chat/chat.js"></script>
+<script defer src="cards.js"></script>
+<script defer src="shell.js"></script>
+</head>
+<body>
+<header class="top">
+  <button type="button" class="chats-toggle" id="chats-toggle" aria-controls="sidebar" aria-expanded="true">☰ Chats</button>
+  <p class="brand" aria-hidden="true">Application review <span>· synthetic farm loan applications</span></p>
+</header>
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Conversations">
+    <button type="button" class="new-chat" id="new-chat">+ New conversation</button>
+    <h2 class="sidebar-title">Recent</h2>
+    <ul class="conversations" id="conversations"></ul>
+  </nav>
+  <main class="chat">
+    <div class="banners">
+      <div id="error" class="banner" role="alert" hidden></div>
+    </div>
+    <section class="welcome" aria-labelledby="welcome-title">
+      <h1 id="welcome-title">Application review</h1>
+      <p class="tagline">Synthetic farm loan applications, pack-01 to pack-20</p>
+      <p class="intro">Compares the documents of one application with each other and with the bank records. It lists what does not match, with the source of every value. The decision stays with you.</p>
+      <div class="prompts" id="prompts">
+        <button type="button">review pack-10</button>
+        <button type="button">review pack-03</button>
+        <button type="button">review pack-14</button>
+      </div>
+      <p class="follow-up">After a review, narrow it down: “only the hectares ones”, “only under 8”.</p>
+    </section>
+    <portable-chat max-characters="4000"></portable-chat>
+  </main>
+</div>
+</body>
+</html>
