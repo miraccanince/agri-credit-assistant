@@ -1,7 +1,7 @@
 # agri-credit-assistant
 
 Plan: [docs/roadmap.md](docs/roadmap.md).
-Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md), [conversation set](docs/design/conversations.md).
+Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md), [conversation set](docs/design/conversations.md), [API](docs/design/api.md).
 
 ## Setup
 
@@ -83,6 +83,22 @@ Settings are read from the environment; `.env.example` lists them with their def
 | `OLLAMA_MODEL` | none | Ollama model name; required with `ollama` |
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server |
 | `MAX_STEPS` | `6` | tool steps per user turn, a positive integer; a further step ends the turn with "cannot answer" |
+
+## Chat API
+
+```sh
+ASSISTANT_MODEL=ollama OLLAMA_MODEL=qwen3:8b-q4_K_M \
+  uv run --locked python scripts/serve.py --set data/generated/seed-42 --db results/packs.sqlite
+```
+
+Serves the same assistant on `http://127.0.0.1:8000` (`--host` and `--port` change it); the settings are those of the [terminal chat](#assistant-chat). `POST /api/chat` takes one message and streams the turn as JSON lines, the steps first and then the answer with its sources:
+
+```sh
+curl -N http://127.0.0.1:8000/api/chat -H 'Content-Type: application/json' \
+  -d '{"conversation": "c1", "message": "review pack-10"}'
+```
+
+Conversations are kept in memory until the server stops. There is no login: keep it on this machine. Contract: [API design](docs/design/api.md).
 
 ## Tests and lint
 

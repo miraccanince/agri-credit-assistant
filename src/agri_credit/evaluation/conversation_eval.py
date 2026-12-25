@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from agri_credit.agents.assistant import build
+from agri_credit.agents.assistant import build, shown_rows
 from agri_credit.agents.models import ChatModel, FakeModel
 from agri_credit.ingestion import ingest
 from agri_credit.ingestion.store import read_only
@@ -179,14 +179,7 @@ def timed_turn(graph, conversation: str, message: str, tool_steps: list[float]) 
 def observation(state: dict) -> dict:
     """What the user was shown in the turn: farm, intent, stop reason and the answered rows."""
     turn = state["turn"]
-    rows = {r["ref"]: r for r in (state.get("result_set") or {}).get("rows", [])}
     intent = turn["intent"] or "cannot_answer"
-    if turn["filtered"]:
-        refs = turn["filtered"]["refs"]
-    elif intent in ("findings", "values"):
-        refs = turn["answer"]["refs"]
-    else:
-        refs = []
     skipped = turn["review"]["skipped"] if intent == "findings" and turn["review"] else []
     return {
         "farm": (state.get("farm") or {}).get("farm_id"),
@@ -194,7 +187,7 @@ def observation(state: dict) -> dict:
         "stop": turn["stop_reason"] if intent == "cannot_answer" else None,
         "steps": turn["steps"],
         "refusals": len(turn["refusals"]),
-        "rows": [rows[ref] for ref in refs],
+        "rows": shown_rows(state),
         "skipped": [s["check"] for s in skipped],
     }
 
