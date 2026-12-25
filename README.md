@@ -1,7 +1,7 @@
 # agri-credit-assistant
 
 Plan: [docs/roadmap.md](docs/roadmap.md).
-Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md), [conversation set](docs/design/conversations.md).
+Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md), [conversation set](docs/design/conversations.md), [model choice](docs/design/model-choice.md).
 
 ## Setup
 
@@ -72,7 +72,7 @@ ASSISTANT_MODEL=fake FAKE_MODEL_SCRIPT=path/to/script.json \
 
 Chats about one applicant at a time in the terminal, one conversation per run: each input line is a turn; `exit` or end of input ends it. Start with `review <pack, farm id or business name>`; follow up with a filter such as `only the hectares ones`. The model only proposes the next action; code resolves the applicant, validates every action, runs the read tools and writes the answer, every fact with its source. Contract: [assistant design](docs/design/assistant.md).
 
-The fake model replays a JSON script: a list per turn of actions, as in `tests/test_chat.py`. With a local [Ollama](https://ollama.com) server, set `ASSISTANT_MODEL=ollama` and `OLLAMA_MODEL` to an installed model instead.
+The fake model replays a JSON script: a list per turn of actions, as in `tests/test_chat.py`. With a local [Ollama](https://ollama.com) server, set `ASSISTANT_MODEL=ollama` and `OLLAMA_MODEL` to an installed model instead. On the conversation set, `qwen3:8b-q4_K_M` passed 24 of 33 turns and `qwen3:4b-q4_K_M` 16 of 33 end to end ([both reports](https://github.com/miraccanince/agri-credit-assistant/pull/58), one run each; [model choice](docs/design/model-choice.md)).
 
 Settings are read from the environment; `.env.example` lists them with their defaults.
 
@@ -80,7 +80,7 @@ Settings are read from the environment; `.env.example` lists them with their def
 |---|---|---|
 | `ASSISTANT_MODEL` | `fake` | `fake` or `ollama` |
 | `FAKE_MODEL_SCRIPT` | none | path of the fake model's script; required with `fake` |
-| `OLLAMA_MODEL` | none | Ollama model name; required with `ollama` |
+| `OLLAMA_MODEL` | none | Ollama model name; required with `ollama`. Measured choice: `qwen3:8b-q4_K_M` ([model choice](docs/design/model-choice.md)) |
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server |
 | `MAX_STEPS` | `6` | tool steps per user turn, a positive integer; a further step ends the turn with "cannot answer" |
 
