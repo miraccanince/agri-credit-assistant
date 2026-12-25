@@ -223,6 +223,19 @@ def ask(graph, conversation: str, message: str) -> dict:
     return graph.invoke({"messages": [message]}, {"configurable": {"thread_id": conversation}})
 
 
+def shown_rows(state: dict) -> list[dict]:
+    """The rows the user was shown in the latest turn: a filter's matches or the cited rows."""
+    turn = state["turn"]
+    if turn["filtered"]:
+        refs = turn["filtered"]["refs"]
+    elif turn["intent"] in ("findings", "values"):
+        refs = turn["answer"]["refs"]
+    else:
+        return []
+    rows = {r["ref"]: r for r in state["result_set"]["rows"]}
+    return [rows[ref] for ref in refs]
+
+
 def previous_result(result_set: dict) -> list[dict]:
     """The rows of the current result set's latest turn that ran tools: what a filter reads.
     Empty when that turn's tools returned no rows; older rows never count."""
