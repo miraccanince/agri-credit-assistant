@@ -1,0 +1,110 @@
+/* Page shell around the chat block: top bar, conversation list, welcome card.
+   Change the palette here; the chat block takes the same values through its
+   CSS custom properties, set on the portable-chat element. */
+:root, portable-chat {
+  color-scheme: dark;
+  --bg: #1c1c1b; --panel: #262624; --raised: #32322f; --line: #44443f;
+  --text: #f0efea; --muted: #b1afa6;
+  --accent: #ff8a65; --accent-ink: #1a0d08;
+  --ok: #6ee7b7; --warn: #f4c06a; --bad: #ff8e9b;
+}
+:root {
+  --brand: #5a5a55;   /* the line under the top bar; set your own colour */
+  --link: #a9c1ff;
+  --bad-tint: #40232a; --warn-tint: #3b3119;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+  font-family: system-ui, "Segoe UI", sans-serif; line-height: 1.5; color: var(--text);
+  background: var(--bg);
+}
+button {
+  font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line);
+  border-radius: 0.5rem; padding: 0.4rem 0.8rem; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Top bar; the name fades in once the conversation starts. */
+.top {
+  display: flex; align-items: center; gap: 0.9rem; padding: 0.5rem 1.25rem;
+  border-bottom: 3px solid var(--brand); background: var(--bg);
+}
+.logo { height: 42px; width: auto; border-radius: 6px; flex: none; display: block; }
+.brand {
+  flex: 1; min-width: 0; margin: 0; font-weight: 700; font-size: 1.05rem;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; transform: translateY(4px); transition: opacity 0.35s ease, transform 0.35s ease;
+}
+.brand span { color: var(--muted); font-weight: 400; font-size: 0.9rem; }
+body.chatting .brand { opacity: 1; transform: none; }
+
+.layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 15rem minmax(0, 1fr); }
+
+/* Conversation list. */
+.sidebar { min-height: 0; overflow-y: auto; padding: 0.9rem 0.7rem; border-right: 1px solid var(--line); background: var(--panel); }
+.new-chat { width: 100%; text-align: left; font-weight: 600; }
+.sidebar-title { margin: 1rem 0.3rem 0.4rem; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.conversations { list-style: none; margin: 0; padding: 0; }
+.conversations button {
+  width: 100%; text-align: left; background: transparent; border: 1px solid transparent;
+  padding: 0.4rem 0.55rem; display: block;
+}
+.conversations button:hover:not(:disabled),
+.conversations button[aria-current="true"] { background: var(--raised); border-color: var(--line); }
+.conversations .name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.conversations .when { display: block; font-size: 0.75rem; color: var(--muted); }
+.chats-toggle { flex: none; }
+body.hide-chats .layout { grid-template-columns: minmax(0, 1fr); }
+body.hide-chats .sidebar { display: none; }
+
+.chat { min-height: 0; height: 100%; display: flex; flex-direction: column; }
+.chat portable-chat { flex: 1; min-height: 0; }
+
+/* Error and info banners above the conversation. */
+.banners { max-width: 46rem; width: calc(100% - 2.5rem); margin: 0 auto; }
+.banners:has(.banner:not([hidden])) { margin-top: 0.75rem; }
+.banner {
+  background: var(--bad-tint); border: 1px solid var(--bad); color: var(--bad); border-radius: 0.6rem;
+  padding: 0.55rem 0.75rem; margin-bottom: 0.5rem; overflow-wrap: anywhere;
+}
+.banner.info { background: var(--warn-tint); border-color: var(--warn); color: var(--warn); }
+
+/* Welcome card; folds away after the first message. */
+.welcome {
+  max-width: 46rem; width: calc(100% - 2.5rem); margin: 1.25rem auto 0;
+  padding: 1.1rem 1.3rem 1.2rem; border: 1px solid var(--line); border-radius: 1rem;
+  background: var(--panel); max-height: 30rem; overflow: hidden;
+  transition: max-height 0.4s ease, opacity 0.3s ease, margin 0.4s ease, padding 0.4s ease, visibility 0s linear 0s;
+}
+.welcome h1 { margin: 0; font-size: 1.7rem; line-height: 1.15; }
+.tagline { margin: 0.15rem 0 0.6rem; color: var(--link); font-weight: 600; font-size: 0.95rem; }
+.intro { margin: 0 0 0.5rem; max-width: 40rem; }
+.prompts { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.9rem 0 0.7rem; }
+.follow-up { margin: 0; color: var(--muted); font-size: 0.92rem; }
+body.chatting .welcome {
+  max-height: 0; opacity: 0; margin-top: 0; padding-top: 0; padding-bottom: 0; border-width: 0;
+  visibility: hidden;
+  transition: max-height 0.4s ease, opacity 0.3s ease, margin 0.4s ease, padding 0.4s ease, visibility 0s linear 0.4s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .welcome, body.chatting .welcome, .brand { transition: none; }
+}
+
+@media (max-width: 72rem) { .layout { grid-template-columns: 13rem minmax(0, 1fr); } }
+@media (max-width: 52rem) {
+  .layout { grid-template-columns: 1fr; position: relative; }
+  .sidebar {
+    display: none; position: absolute; inset: 0 auto 0 0; width: min(18rem, 85vw); z-index: 2;
+    box-shadow: 4px 0 18px rgba(0, 0, 0, 0.45);
+  }
+  body.show-chats .sidebar { display: block; }
+  body.hide-chats .sidebar { display: none; }
+  .top { flex-wrap: wrap; gap: 0.4rem 0.8rem; padding: 0.5rem 0.75rem; }
+  .brand span { display: none; }
+  .banners { width: calc(100% - 1.5rem); }
+  .welcome { width: calc(100% - 1.5rem); margin-top: 0.75rem; padding: 0.9rem 1rem; }
+  .welcome h1 { font-size: 1.4rem; }
+}
