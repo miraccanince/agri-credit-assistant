@@ -191,7 +191,7 @@ The first measured run (`qwen3:8b-q4_K_M`, code `858c3ff`) had 9 failed turns; 5
 - code refuses a tool that already ran this turn with the same parameters, and the reason tells the model to answer from the rows it has;
 - the prompt says when to answer after a value lookup, as it already did for a review.
 
-Same set, settings and machine, one run each ([reports](https://github.com/miraccanince/agri-credit-assistant/issues/63)):
+Same set, settings and machine, one run each ([reports](https://github.com/miraccanince/agri-credit-assistant/pull/68)):
 
 | `qwen3:8b-q4_K_M` | Passed | Easy | Medium | Hard | Ended at the step limit | Tool steps per turn |
 |---|---|---|---|---|---|---|
