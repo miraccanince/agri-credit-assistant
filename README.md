@@ -95,6 +95,10 @@ ASSISTANT_MODEL=ollama OLLAMA_MODEL=qwen3:8b-q4_K_M \
 
 Open http://127.0.0.1:8000 and pick a suggested review. It is the same assistant as in the terminal, with the same [settings](#assistant-chat); `--host` and `--port` change the address. Design: [web chat](docs/design/web-chat.md).
 
+Click a source to see the document with the value marked:
+
+![The application form with the stated hectares marked](docs/images/source.png)
+
 The page uses `POST /api/chat`, which takes one message and streams the turn as JSON lines, the steps first and then the answer with its sources:
 
 ```sh

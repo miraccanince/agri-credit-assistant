@@ -8,6 +8,7 @@
 <!-- chat.js must be a classic script (not type="module"): it finds chat.css next to itself. -->
 <script defer src="chat/chat.js"></script>
 <script defer src="cards.js"></script>
+<script defer src="source.js"></script>
 <script defer src="shell.js"></script>
 </head>
 <body>
@@ -38,6 +39,14 @@
     </section>
     <portable-chat max-characters="4000"></portable-chat>
   </main>
+  <aside class="source-panel" id="source-panel" aria-labelledby="source-title" hidden>
+    <header>
+      <h2 id="source-title" tabindex="-1"></h2>
+      <button type="button" id="source-close">Close</button>
+    </header>
+    <p id="source-place"></p>
+    <div id="source-view"></div>
+  </aside>
 </div>
 </body>
 </html>

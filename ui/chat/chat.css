@@ -51,7 +51,8 @@ th, td { text-align: left; padding: 0.3rem 0.6rem; border-bottom: 1px solid var(
 .card dt { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .card dd { margin: 0; }
 .card .limits { color: var(--muted); font-size: 0.88rem; margin: 0.6rem 0 0; font-variant-numeric: tabular-nums; }
-.source { color: var(--muted); font-size: 0.88rem; overflow-wrap: anywhere; }
+.source { display: block; border: 0; padding: 0; background: none; text-align: left; color: var(--muted); font-size: 0.88rem; overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.source:hover { color: var(--text); text-decoration-color: var(--accent); }
 .steps { color: var(--muted); font-size: 0.88rem; margin: 0 0 0.7rem; }
 .steps summary { cursor: pointer; width: fit-content; }
 .step { margin: 0.15rem 0; color: var(--muted); font-size: 0.88rem; }

@@ -63,6 +63,23 @@ body.hide-chats .sidebar { display: none; }
 .chat { min-height: 0; height: 100%; display: flex; flex-direction: column; }
 .chat portable-chat { flex: 1; min-height: 0; }
 
+/* The document behind a value. */
+body.show-source .layout { grid-template-columns: 15rem minmax(0, 1fr) minmax(0, 1fr); }
+body.show-source.hide-chats .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.source-panel { min-height: 0; overflow-y: auto; padding: 0.9rem 1.1rem; border-left: 1px solid var(--line); background: var(--panel); }
+.source-panel header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.source-panel h2 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+.source-panel h2:focus { outline: none; }
+#source-place { margin: 0.2rem 0 0.9rem; color: var(--muted); font-size: 0.88rem; }
+.page { position: relative; }
+.page img { display: block; width: 100%; border-radius: 0.3rem; }
+.page .mark { position: absolute; border: 2px solid #c2410c; background: rgba(255, 138, 101, 0.3); border-radius: 2px; }
+.sheet { overflow-x: auto; }
+.sheet table { border-collapse: collapse; width: 100%; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.sheet th { color: var(--muted); font-weight: 400; }
+.sheet th, .sheet td { border: 1px solid var(--line); padding: 0.25rem 0.5rem; text-align: left; }
+.sheet td.mark { background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+
 /* Error and info banners above the conversation. */
 .banners { max-width: 46rem; width: calc(100% - 2.5rem); margin: 0 auto; }
 .banners:has(.banner:not([hidden])) { margin-top: 0.75rem; }
@@ -93,7 +110,11 @@ body.chatting .welcome {
   .welcome, body.chatting .welcome, .brand { transition: none; }
 }
 
-@media (max-width: 72rem) { .layout { grid-template-columns: 13rem minmax(0, 1fr); } }
+@media (max-width: 72rem) {
+  .layout { grid-template-columns: 13rem minmax(0, 1fr); }
+  body.show-source .layout, body.show-source.hide-chats .layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  body.show-source .sidebar { display: none; }
+}
 @media (max-width: 52rem) {
   .layout { grid-template-columns: 1fr; position: relative; }
   .sidebar {
@@ -102,6 +123,8 @@ body.chatting .welcome {
   }
   body.show-chats .sidebar { display: block; }
   body.hide-chats .sidebar { display: none; }
+  body.show-source .layout, body.show-source.hide-chats .layout { grid-template-columns: 1fr; }
+  .source-panel { position: absolute; inset: 0; z-index: 3; }
   .top { flex-wrap: wrap; gap: 0.4rem 0.8rem; padding: 0.5rem 0.75rem; }
   .brand span { display: none; }
   .banners { width: calc(100% - 1.5rem); }
