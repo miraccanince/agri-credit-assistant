@@ -20,8 +20,8 @@ def turns(data):
 
 def test_two_runs_write_identical_files(sets):
     original, _ = sets
-    first = main(["--set", str(original)]).read_bytes()
-    second = main(["--set", str(original)]).read_bytes()
+    first = [path.read_bytes() for path in main(["--set", str(original)])]
+    second = [path.read_bytes() for path in main(["--set", str(original)])]
 
     assert first == second
 
