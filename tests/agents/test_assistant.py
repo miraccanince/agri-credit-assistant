@@ -2,10 +2,11 @@ import json
 
 import pytest
 
-from agri_credit.agents.assistant import ask, build, max_steps
+from agri_credit.agents.assistant import ask, binding, build, max_steps
 from agri_credit.agents.models import SYSTEM_PROMPT, FakeModel
 from agri_credit.agents.steps import BOUND
 from agri_credit.tools import rules
+from agri_credit.tools.read import Applicant, Mention
 
 REVIEW = {"tool": "review", "params": {}}
 LOANS = {"tool": "bank_loans", "params": {}}
@@ -89,6 +90,12 @@ def test_an_unclear_applicant_is_refused_before_the_model_or_any_tool(stores, me
     assert state["turn"]["steps"] == 0 and state.get("farm") is None
     assert state["answer"].startswith("Applicant: none bound\nCannot answer: ")
     assert reason in state["answer"]
+
+
+def test_a_name_shared_by_many_applicants_lists_only_some_of_them():
+    farms = tuple(Applicant(f"F-{n:03d}", f"pack-{n:02d}", "Elm Farm Ltd") for n in range(1, 8))
+    reason = binding("review Elm Farm Ltd", [Mention("Elm Farm Ltd", 7, 19, farms)], None)
+    assert reason.endswith("is the name of pack-01, pack-02, pack-03 and 4 more")
 
 
 @pytest.mark.parametrize(

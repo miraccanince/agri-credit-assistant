@@ -14,10 +14,10 @@ uv sync --locked
 ## Synthetic data
 
 ```sh
-uv run --locked python scripts/generate_packs.py --seed 42 --out data/generated
+uv run --locked python scripts/generate_packs.py
 ```
 
-Writes the 20-pack evaluation set to `data/generated/seed-42/` (git-ignored). `--seed` defaults to 42 and `--out` to `data/generated`. The same seed always gives byte-identical files. Contents and ground truth: [synthetic data design](docs/design/synthetic-data.md).
+Writes 2,000 loan applications (packs) to `data/generated/seed-42/` (git-ignored; about 130 MB). `--seed` defaults to 42, `--out` to `data/generated` and `--count` to 2000; for a quick try, `--count 20` writes only the first 20 of them. A run replaces the packs already in the folder. The same seed and count always give byte-identical files. Contents and ground truth: [synthetic data design](docs/design/synthetic-data.md).
 
 ## Ingestion (step 1)
 

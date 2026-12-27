@@ -19,8 +19,10 @@ def commands(args, argv: list[str], seed) -> list[str]:
     """The four shell commands, in order, that produce this report from its seed."""
     run = ["uv", "run", "--locked", "python"]
     out = str(args.set_folder.parent)
+    count = str(sum(1 for pack in (args.set_folder / "packs").iterdir() if pack.is_dir()))
+    generate = ["--seed", str(seed), "--out", out, "--count", count]
     return [
-        shlex.join([*run, "scripts/generate_packs.py", "--seed", str(seed), "--out", out]),
+        shlex.join([*run, "scripts/generate_packs.py", *generate]),
         shlex.join(
             [*run, "scripts/ingest_packs.py", "--set", str(args.set_folder), "--db", str(args.db)]
         ),

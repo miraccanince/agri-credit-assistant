@@ -1,14 +1,15 @@
-"""Write the synthetic evaluation set: 20 packs with planted inconsistencies and ground truth.
+"""Write the synthetic set: packs with planted inconsistencies and ground truth.
 
-Usage: generate_packs.py [--seed N] [--out DIR]
+Usage: generate_packs.py [--seed N] [--out DIR] [--count N]
 
-Writes DIR/seed-N/. The same seed always gives byte-identical files.
+Writes DIR/seed-N/, 2,000 packs by default, and replaces the packs already there. The same seed
+and count always give byte-identical files.
 """
 
 import argparse
 from pathlib import Path
 
-from agri_credit.synthetic.packs import write_set
+from agri_credit.synthetic.packs import FULL_SET, write_set
 
 DEFAULT_SEED = 42
 DEFAULT_OUT = Path("data/generated")
@@ -18,8 +19,12 @@ def main(argv: list[str] | None = None) -> Path:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--count", type=int, default=FULL_SET, help="packs, a multiple of 20")
     args = parser.parse_args(argv)
-    folder = write_set(args.seed, args.out)
+    try:
+        folder = write_set(args.seed, args.out, args.count)
+    except ValueError as error:
+        parser.error(str(error))
     print(folder)
     return folder
 

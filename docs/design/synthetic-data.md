@@ -24,7 +24,7 @@ data/generated/seed-<seed>/
   bank_records.sqlite        transactions and existing loans, all farms
   company_register.json      owners and directors, all farms
   sanctions_list.csv         fictional names, near-matches, missing birth dates
-  packs/pack-01/ … pack-20/
+  packs/pack-01/ … pack-2000/
     application_form.pdf     requested amount, stated hectares, stated animals, declared loans
     permit.pdf               maximum animals
     machinery_list.pdf       items, values, total
@@ -86,8 +86,9 @@ The boundary values (0.50 ha, exactly 1 %, total equal to maximum) appear at lea
 
 ## Pack mix
 
-- 20 packs. Packs with findings: 15, with 1 to 4 planted inconsistencies each (4 packs with 1, 4 with 2, 4 with 3, 3 with 4). Clean packs: 5, without findings.
-- Every type is planted as a finding at least 3 times.
+- 2,000 packs, planned in blocks of 20; the rules below hold in every block. A pack's documents, facts and plants do not depend on the number of packs, so a small set is the start of the full one. The shared sources do depend on it.
+- In a block, packs with findings: 15, with 1 to 4 planted inconsistencies each (4 packs with 1, 4 with 2, 4 with 3, 3 with 4). Clean packs: 5, without findings.
+- In a block, every type is planted as a finding at least 3 times.
 - Near-misses appear in clean packs and in packs with findings; each near-miss type at least 3 times. A near-miss never shares a type with a finding in the same pack.
 - Which pack gets which plants is drawn from the seed under these constraints.
 
