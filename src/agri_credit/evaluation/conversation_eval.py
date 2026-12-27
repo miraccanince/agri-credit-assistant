@@ -13,6 +13,7 @@ from pathlib import Path
 
 from agri_credit.agents.assistant import build
 from agri_credit.agents.models import ChatModel, FakeModel
+from agri_credit.agents.tracing import Tracer, untraced
 from agri_credit.ingestion import ingest
 from agri_credit.ingestion.store import read_only
 
@@ -54,7 +55,14 @@ def models_for(model: ChatModel) -> Callable[[str], ChatModel]:
     return lambda conversation: model
 
 
-def run(set_folder: Path, db_path: Path, bank_path: Path, model: ChatModel, limit: int) -> dict:
+def run(
+    set_folder: Path,
+    db_path: Path,
+    bank_path: Path,
+    model: ChatModel,
+    limit: int,
+    trace: Tracer = untraced,
+) -> dict:
     """Every turn of the set's conversations, observed and scored."""
     data = json.loads((set_folder / "conversations.json").read_text(encoding="utf-8"))
     model_for = models_for(model)
@@ -69,7 +77,7 @@ def run(set_folder: Path, db_path: Path, bank_path: Path, model: ChatModel, limi
                 path = db_path
             db = read_only(path)
             try:
-                turns += replay(conversation, db, bank, model_for(conversation["id"]), limit)
+                turns += replay(conversation, db, bank, model_for(conversation["id"]), limit, trace)
             finally:
                 db.close()
         bank.close()
@@ -106,12 +114,15 @@ def ingest_blanked(set_folder: Path, db_path: Path, blank: list[dict]) -> None:
     ingest.ingest_set(set_folder, db_path, extractors)
 
 
-def replay(conversation: dict, db, bank, model: ChatModel, limit: int) -> list[dict]:
+def replay(
+    conversation: dict, db, bank, model: ChatModel, limit: int, trace: Tracer = untraced
+) -> list[dict]:
     """Every turn of one conversation, observed and scored. After a model error the
     conversation's state is unknown, so its later turns are not run: they fail with `blocked`
     and carry no timings."""
     timed = TimedModel(model)
-    graph = build(db, bank, timed, limit)
+    tags = [f"scenario:{conversation['id']}", f"difficulty:{conversation['difficulty']}"]
+    graph = trace(build(db, bank, timed, limit), conversation["id"], tags)
     observed, error = [], None
     for number, expected in enumerate(conversation["turns"], start=1):
         result = {
