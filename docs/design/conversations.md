@@ -72,7 +72,7 @@ The assistant was changed after looking at failures on this set, so it is the **
 
 `unseen_conversations.json`: 102 turns in 32 conversations, at most 92 of them for the model. Code: `src/agri_credit/evaluation/unseen.py`. Same format, builder and checks.
 
-- Every wording is written by hand and used once per set; none is in the tuning set. The seed picks the packs, never one of the first 20.
+- Every wording is written by hand and used once per set; none is in the tuning set. The seed picks the packs, never one of the first 20, so the set needs at least 80 packs. For a smaller set the file is not written, and one left from a larger set is deleted.
 - 10 easy conversations (review, filter, a question about the form or the bank), 10 medium (three questions about lists, totals or findings), 12 hard (a question out of scope with an applicant switch, or a value that could not be read).
 - **The questions were committed before a model saw them, and the assistant is not changed in response to the result.** Once it is, this set becomes a tuning set too and a new one is needed.
 - A model that knows the expected outcomes passes 99 of the 102 turns, so those can be answered with the tools. The other three are one conversation that starts with "review ... and tell me what does not add up": code reads "not" as a negation and refuses to choose an applicant. It is a fault of the assistant found while writing the set, so the turns stay in and count as failed.
