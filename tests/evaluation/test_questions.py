@@ -33,7 +33,7 @@ class Oracle:
             for turn in conversation["turns"]
         }
 
-    def next_action(self, context):
+    def next_action(self, context, allowed):
         turn = self.turns[context["applicant"]["farm_id"], context["message"]]
         if turn["stop"] == "out of scope":
             return json.dumps({"intent": "cannot_answer", "refs": []})
@@ -73,7 +73,7 @@ def test_no_wording_is_used_twice_and_no_pack_of_the_tuning_set_is_reused(larger
 
 
 @pytest.mark.parametrize("name", SETS)
-def test_every_turn_can_be_answered_except_after_the_known_refusal(larger_set, tmp_path, name):
+def test_every_turn_can_be_answered(larger_set, tmp_path, name):
     folder, truths = larger_set
     data = build_questions(truths, SETS[name])
     (folder / name).write_text(json.dumps(data), encoding="utf-8")
@@ -86,8 +86,6 @@ def test_every_turn_can_be_answered_except_after_the_known_refusal(larger_set, t
         progress=lambda done, total: seen.append((done, total)),
     )
 
-    # A review message with "not" in it is refused by code, so the applicant is never bound.
-    failed = {(t["conversation"], t["turn"]) for t in report["turns"] if t["failed"]}
-    assert failed == {(f"{SETS[name].name}-easy-8", turn) for turn in (1, 2, 3)}
+    assert [(t["message"], t["failed"]) for t in report["turns"] if t["failed"]] == []
     assert report["conversations"] == name
     assert seen[0] == (3, 102) and seen[-1] == (102, 102) and len(seen) == 32
