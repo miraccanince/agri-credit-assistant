@@ -1,7 +1,7 @@
 # agri-credit-assistant
 
 Plan: [docs/roadmap.md](docs/roadmap.md).
-Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md), [conversation set](docs/design/conversations.md), [API](docs/design/api.md), [model choice](docs/design/model-choice.md).
+Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md), [conversation set](docs/design/conversations.md), [API](docs/design/api.md), [web chat](docs/design/web-chat.md), [model choice](docs/design/model-choice.md).
 
 ## Setup
 
@@ -118,14 +118,18 @@ Optional. With Docker running, a self-hosted [Langfuse](https://langfuse.com/sel
 
 `docker compose down` stops the services and keeps the traces; `docker compose down -v` also deletes them. The containers are capped at 5.25 GiB together. On a 16 GB machine an 8B model next to them causes heavy swapping, so start Langfuse only when you need traces. What is recorded: [assistant design](docs/design/assistant.md#traces).
 
-## Chat API
+## Web chat
+
+![Findings of one application, each value with its source](docs/images/review.png)
 
 ```sh
 ASSISTANT_MODEL=ollama OLLAMA_MODEL=qwen3:8b-q4_K_M \
   uv run --locked python scripts/serve.py --set data/generated/seed-42 --db results/packs.sqlite
 ```
 
-Serves the same assistant on `http://127.0.0.1:8000` (`--host` and `--port` change it); the settings, traces included, are those of the [terminal chat](#assistant-chat). `POST /api/chat` takes one message and streams the turn as JSON lines, the steps first and then the answer with its sources:
+Open http://127.0.0.1:8000 and pick a suggested review. It is the same assistant as in the terminal, with the same [settings](#assistant-chat), traces included; `--host` and `--port` change the address. Design: [web chat](docs/design/web-chat.md).
+
+The page uses `POST /api/chat`, which takes one message and streams the turn as JSON lines, the steps first and then the answer with its sources:
 
 ```sh
 curl -N http://127.0.0.1:8000/api/chat -H 'Content-Type: application/json' \

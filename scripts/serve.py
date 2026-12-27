@@ -1,4 +1,4 @@
-"""Serve the assistant over HTTP on this machine.
+"""Serve the assistant and its web chat on this machine.
 
 Usage: serve.py --set DIR --db PATH [--host HOST] [--port PORT]
 
@@ -20,6 +20,8 @@ from agri_credit.api.turns import Turns
 from agri_credit.ingestion.store import read_only
 from agri_credit.tools.rules import BANK_RECORDS
 
+UI = Path(__file__).resolve().parents[1] / "ui"
+
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -34,7 +36,7 @@ def main(argv: list[str] | None = None) -> None:
         return read_only(args.db), read_only(args.set_folder / BANK_RECORDS)
 
     turns = Turns(open_stores, model, limit, trace)
-    uvicorn.run(create_app(turns), host=args.host, port=args.port)
+    uvicorn.run(create_app(turns, UI), host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

@@ -1,10 +1,13 @@
-"""The FastAPI application: one chat endpoint that streams a turn as JSON lines."""
+"""The FastAPI application: one chat endpoint that streams a turn as JSON lines, and the web
+chat."""
 
 import json
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 
 from agri_credit.api.turns import Turns
@@ -19,7 +22,8 @@ class ChatRequest(BaseModel):
     ]
 
 
-def create_app(turns: Turns) -> FastAPI:
+def create_app(turns: Turns, ui: Path) -> FastAPI:
+    """`ui` is the folder of the web chat, served at the root."""
     app = FastAPI(title="Agri credit assistant")
 
     @app.post("/api/chat")
@@ -28,4 +32,5 @@ def create_app(turns: Turns) -> FastAPI:
         lines = (json.dumps(event) + "\n" for event in events)
         return StreamingResponse(lines, media_type="application/x-ndjson")
 
+    app.mount("/", StaticFiles(directory=ui, html=True))  # last: it matches every other path
     return app

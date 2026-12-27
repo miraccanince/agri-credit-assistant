@@ -1,4 +1,6 @@
 import json
+import re
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,6 +14,7 @@ from agri_credit.ingestion import ingest
 from agri_credit.ingestion.store import read_only
 from agri_credit.tools.rules import BANK_RECORDS
 
+UI = Path(__file__).resolve().parents[2] / "ui"
 REVIEW = {"tool": "review", "params": {}}
 FINDINGS = {"intent": "findings", "refs": [f"s1.r{n}" for n in range(1, 5)]}
 
@@ -33,7 +36,7 @@ class Client:
             return untraced(graph, conversation)
 
         turns = Turns(lambda: tuple(map(read_only, files)), FakeModel(script), 6, trace)
-        self.http = TestClient(create_app(turns))
+        self.http = TestClient(create_app(turns, UI))
 
     def send(self, message, conversation="c1"):
         body = {"conversation": conversation, "message": message}
@@ -111,3 +114,13 @@ def test_invalid_requests_are_refused_without_a_turn(files, body):
     client = Client(files, [])
     assert client.http.post("/api/chat", json=body).status_code == 422
     assert client.traced == []
+
+
+def test_the_web_chat_and_every_file_it_loads_are_served(files):
+    http = Client(files, []).http
+    page = http.get("/")
+    assert page.headers["content-type"].startswith("text/html")
+    loaded = re.findall(r'(?:src|href)="([^"]+)"', page.text)
+    assert "cards.js" in loaded
+    for path in [*loaded, "chat/chat.css"]:
+        assert http.get(f"/{path}").status_code == 200, path
