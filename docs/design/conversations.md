@@ -79,6 +79,21 @@ The assistant was changed after looking at failures on this set, so it is the **
 
 Limits: the same person wrote the questions and the assistant; switch and filter messages follow the documented grammar; permit maximum and balance sheet value are not asked, because no tool returns them outside a review. An answer that cites more rows than asked still passes, as in the tuning set.
 
+### Result
+
+`qwen3:8b-q4_K_M`, code `1705a2b`, one run, 24 minutes ([report](https://github.com/miraccanince/agri-credit-assistant/pull/81)): **71 of 102** turns passed (69.6%), against 30 of 33 on the tuning set. Of the 90 turns that called the model, 62 passed.
+
+| Question | Passed | What goes wrong |
+|---|---|---|
+| Review, also as a free question | 40 / 46 | two reviews with an unreadable value end as refused steps; "switch to" twice lists values instead of a review; one is refused by code (above); "What should I ask the applicant about?" ends as a refused step |
+| Filter | 9 / 10 | follows from the refused review |
+| Value, list, total or loan | 19 / 34 | two refused actions in a row (7), other rows than the ones asked for, such as single machines without their total (6), review findings (1), no applicant after the refused review (1) |
+| Out of scope | 2 / 8 | answers with the review findings instead of saying it cannot answer |
+| Value that could not be read | 1 / 4 | ends as a refused step, or cites other rows, instead of saying the value is missing |
+
+- "switch to <applicant>" was expected to give a review. That is debatable: the message does not ask for one. The two turns count as failed because the expectation was fixed before the run.
+- 102 questions in one run: a difference of a few turns between two versions is not meaningful.
+
 ## Evaluation
 
 ```sh

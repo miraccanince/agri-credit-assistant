@@ -56,12 +56,14 @@ A ratio with no data is reported as undefined. Each report lists the seed and th
 uv run --locked python scripts/generate_conversations.py --set data/generated/seed-42
 ```
 
-Writes `conversations.json` to the set folder: 10 scripted conversations of 3 or 4 turns, each turn with the expected answer intent and the facts it must and must not contain, copied from the ground truth. Format: [conversation set design](docs/design/conversations.md).
+Writes two files to the set folder. `conversations.json`, the set used for tuning, has 10 scripted conversations of 3 or 4 turns, each turn with the expected answer intent and the facts it must and must not contain, copied from the ground truth. Format: [conversation set design](docs/design/conversations.md).
 
 ```sh
 ASSISTANT_MODEL=fake FAKE_MODEL_SCRIPT=tests/evaluation/fake_conversations.json \
   uv run --locked python scripts/evaluate_conversations.py --set data/generated/seed-42 --db results/packs.sqlite --out results/seed-42
 ```
+
+`unseen_conversations.json` has 102 other questions about other packs ([unseen questions](docs/design/conversations.md#unseen-questions)); `--unseen` runs those.
 
 Replays every conversation through the assistant and scores each turn by script checks (farm, intent, stop reason, required and forbidden facts). Writes `conversation_report.json` and `.md` to `--out`: completion, failed checks, tool steps and latency, overall and per difficulty. The model settings are those of the [assistant](#assistant-chat); with `fake`, the script file holds one script per conversation id. Checks: [evaluation](docs/design/conversations.md#evaluation).
 
@@ -74,7 +76,11 @@ ASSISTANT_MODEL=fake FAKE_MODEL_SCRIPT=path/to/script.json \
 
 Chats about one applicant at a time in the terminal, one conversation per run: each input line is a turn; `exit` or end of input ends it. Start with `review <pack, farm id or business name>`; follow up with a filter such as `only the hectares ones`. The model only proposes the next action; code resolves the applicant, validates every action, runs the read tools and writes the answer, every fact with its source. Contract: [assistant design](docs/design/assistant.md).
 
-The fake model replays a JSON script: a list per turn of actions, as in `tests/test_chat.py`. With a local [Ollama](https://ollama.com) server, set `ASSISTANT_MODEL=ollama` and `OLLAMA_MODEL` to an installed model instead. On the conversation set, `qwen3:8b-q4_K_M` passed 24 of 33 turns and `qwen3:4b-q4_K_M` 16 of 33 end to end ([both reports](https://github.com/miraccanince/agri-credit-assistant/pull/58), one run each; [model choice](docs/design/model-choice.md)). After a change that refuses repeated tool calls, `qwen3:8b-q4_K_M` passed 30 of 33 in one run ([report](https://github.com/miraccanince/agri-credit-assistant/pull/68)). That change was tuned on the same 33 turns, so the result does not estimate accuracy on new questions, and one turn that passed before now fails: "What is the machinery list total?" ([details](docs/design/assistant.md#repeated-tool-calls)).
+The fake model replays a JSON script: a list per turn of actions, as in `tests/test_chat.py`. With a local [Ollama](https://ollama.com) server, set `ASSISTANT_MODEL=ollama` and `OLLAMA_MODEL` to an installed model instead.
+
+**Measured:** `qwen3:8b-q4_K_M` answered 71 of 102 questions correctly that were not used to tune the assistant, in one run ([report](https://github.com/miraccanince/agri-credit-assistant/pull/81)). It is good at reviews (40 of 46) and weak at looking up single values (19 of 34) and at recognising questions it should not answer (2 of 8) ([details](docs/design/conversations.md#result)). Every value it shows is still a stored value with its source; the failures are wrong or missing rows, a refusal to answer, or an answer where it should have declined.
+
+On the 33 questions used for tuning it passes 30, up from 24 before the last change; one turn that passed before now fails ([report](https://github.com/miraccanince/agri-credit-assistant/pull/68), [details](docs/design/assistant.md#repeated-tool-calls)). `qwen3:4b-q4_K_M` passed 16 of these 33 before that change ([both models](https://github.com/miraccanince/agri-credit-assistant/pull/58), [model choice](docs/design/model-choice.md)).
 
 Settings are read from the environment; `.env.example` lists them with their defaults.
 
