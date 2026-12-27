@@ -64,10 +64,13 @@ def run(
     limit: int,
     trace: Tracer = untraced,
     conversations: str = CONVERSATIONS,
+    progress: Callable[[int, int], None] = lambda done, total: None,
 ) -> dict:
-    """Every turn of the conversations in that file of the set, observed and scored."""
+    """Every turn of the conversations in that file of the set, observed and scored.
+    `progress` gets the number of finished turns and the total after each conversation."""
     data = json.loads((set_folder / conversations).read_text(encoding="utf-8"))
     model_for = models_for(model)
+    total = sum(len(c["turns"]) for c in data["conversations"])
     turns = []
     with tempfile.TemporaryDirectory() as scratch:
         bank = read_only(bank_path)
@@ -82,6 +85,7 @@ def run(
                 turns += replay(conversation, db, bank, model_for(conversation["id"]), limit, trace)
             finally:
                 db.close()
+            progress(len(turns), total)
         bank.close()
     return {
         "conversations": conversations,

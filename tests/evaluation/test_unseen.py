@@ -72,9 +72,15 @@ def test_every_unseen_turn_can_be_answered_except_after_the_known_refusal(larger
     ingest.ingest_set(folder, tmp_path / "packs.sqlite")
 
     bank = folder / BANK_RECORDS
-    report = run(folder, tmp_path / "packs.sqlite", bank, Oracle(data), 6, conversations=UNSEEN)
+    seen = []
+    report = run(
+        *(folder, tmp_path / "packs.sqlite", bank, Oracle(data), 6),
+        conversations=UNSEEN,
+        progress=lambda done, total: seen.append((done, total)),
+    )
 
     # "review ... what does not add up" is refused by code, so the applicant is never bound.
     failed = {(t["conversation"], t["turn"]) for t in report["turns"] if t["failed"]}
     assert failed == {("unseen-easy-8", turn) for turn in (1, 2, 3)}
     assert report["conversations"] == UNSEEN
+    assert seen[0] == (3, 102) and seen[-1] == (102, 102) and len(seen) == 32

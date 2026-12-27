@@ -28,6 +28,10 @@ def model_name(environ=os.environ) -> str:
     return f"ollama {environ.get('OLLAMA_MODEL')}" if backend == "ollama" else backend
 
 
+def show_progress(done: int, total: int) -> None:
+    print(f"{done}/{total} turns", file=sys.stderr, flush=True)
+
+
 def main(argv: list[str] | None = None) -> dict:
     argv = sys.argv[1:] if argv is None else argv
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -43,7 +47,7 @@ def main(argv: list[str] | None = None) -> dict:
         parser.error(f"--db {args.db} does not exist")
     model, limit, trace = model_from_env(), max_steps(), tracer_from_env()
     bank = args.set_folder / BANK_RECORDS
-    report = run(args.set_folder, args.db, bank, model, limit, trace, questions)
+    report = run(args.set_folder, args.db, bank, model, limit, trace, questions, show_progress)
     report = {"model": model_name(), **report}
     for path in write(report, args.out):
         print(path)
