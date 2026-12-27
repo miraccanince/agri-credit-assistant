@@ -1,13 +1,15 @@
 import json
+import shutil
 
 import pytest
+from generate_conversations import main
 
 from agri_credit.evaluation.conversation_eval import run
 from agri_credit.evaluation.conversations import build
 from agri_credit.evaluation.questions import SETS, build_questions
 from agri_credit.evaluation.report import load_truths
 from agri_credit.ingestion import ingest
-from agri_credit.synthetic.packs import write_set
+from agri_credit.synthetic.packs import pack_folder, write_set
 from agri_credit.synthetic.planting import BLOCK
 from agri_credit.tools.rules import BANK_RECORDS
 
@@ -89,3 +91,17 @@ def test_every_turn_can_be_answered(larger_set, tmp_path, name):
     assert [(t["message"], t["failed"]) for t in report["turns"] if t["failed"]] == []
     assert report["conversations"] == name
     assert seen[0] == (3, 102) and seen[-1] == (102, 102) and len(seen) == 32
+
+
+def test_a_set_that_became_too_small_loses_its_questions(larger_set, tmp_path):
+    folder = shutil.copytree(larger_set[0], tmp_path / "set")
+    main(["--set", str(folder)])
+    written = {folder / name: (folder / name).read_bytes() for name in SETS}
+
+    for size in (3 * BLOCK, 2 * BLOCK, BLOCK):
+        for number in range(size + 1, size + BLOCK + 1):
+            shutil.rmtree(pack_folder(folder, number))
+        for path, content in written.items():
+            path.write_bytes(content)  # left from the larger set
+        main(["--set", str(folder)])
+        assert not any(path.exists() for path in written)
