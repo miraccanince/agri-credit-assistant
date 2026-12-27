@@ -14,6 +14,7 @@ from pathlib import Path
 from agri_credit.agents.assistant import build, shown_rows
 from agri_credit.agents.models import ChatModel, FakeModel
 from agri_credit.agents.tracing import Tracer, untraced
+from agri_credit.evaluation.conversations import CONVERSATIONS
 from agri_credit.ingestion import ingest
 from agri_credit.ingestion.store import read_only
 
@@ -62,9 +63,10 @@ def run(
     model: ChatModel,
     limit: int,
     trace: Tracer = untraced,
+    conversations: str = CONVERSATIONS,
 ) -> dict:
-    """Every turn of the set's conversations, observed and scored."""
-    data = json.loads((set_folder / "conversations.json").read_text(encoding="utf-8"))
+    """Every turn of the conversations in that file of the set, observed and scored."""
+    data = json.loads((set_folder / conversations).read_text(encoding="utf-8"))
     model_for = models_for(model)
     turns = []
     with tempfile.TemporaryDirectory() as scratch:
@@ -81,7 +83,13 @@ def run(
             finally:
                 db.close()
         bank.close()
-    return {"seed": data["seed"], "max_steps": limit, "turns": turns, "summary": summary(turns)}
+    return {
+        "conversations": conversations,
+        "seed": data["seed"],
+        "max_steps": limit,
+        "turns": turns,
+        "summary": summary(turns),
+    }
 
 
 def ingest_blanked(set_folder: Path, db_path: Path, blank: list[dict]) -> None:
@@ -281,11 +289,16 @@ def write(report: dict, out: Path) -> list[Path]:
 
 
 def markdown(report: dict) -> str:
+    asked = [t for t in report["turns"] if t.get("model_calls")]
+    passed = sum(not t["failed"] for t in asked)
     lines = [
         "# Conversation evaluation",
         "",
         f"Model: {report['model']}. Seed {report['seed']}, at most {report['max_steps']} tool "
         "steps per turn.",
+        "",
+        f"Questions: {report['conversations']}. Turns that called the model: {passed} of "
+        f"{len(asked)} passed; code alone handled the others.",
         "",
         "| Group | Turns | Passed | Completion | Tool steps per turn | Seconds per tool step "
         "| Max seconds per tool step | Seconds per model call | Seconds per turn |",

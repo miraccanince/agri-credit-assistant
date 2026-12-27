@@ -80,6 +80,12 @@ class Conversation:
         self.known = False
         self._turn(message, "values", required=[stated[key] for key in keys])
 
+    def rows(self, message: str, start: str, end: str) -> None:
+        """A question answered by every stated value whose key has this start and end."""
+        self.values(
+            message, *(k for k in self._stated() if k.startswith(start) and k.endswith(end))
+        )
+
     def missing(self, message: str, key: str) -> None:
         self.known = False
         self._turn(message, "cannot_answer", stop="missing data", forbidden=[self._stated()[key]])
@@ -142,16 +148,20 @@ class Conversation:
         )
 
 
-def build(truths: dict[str, dict]) -> dict:
-    """The conversation set for one generated set, from its ground truth per pack label."""
-    seeds = {truth["seed"] for truth in truths.values()}
-    if len(seeds) != 1:
-        raise ValueError(f"ground truth from more than one seed: {sorted(seeds)}")
-    conversations = []
+class Conversations:
+    """A set of conversations over the ground truth (per pack label) of one generated set."""
 
-    def conversation(name: str, difficulty: str, blank=()) -> Conversation:
-        built = Conversation(truths, blank)
-        conversations.append(
+    def __init__(self, truths: dict[str, dict]):
+        seeds = {truth["seed"] for truth in truths.values()}
+        if len(seeds) != 1:
+            raise ValueError(f"ground truth from more than one seed: {sorted(seeds)}")
+        self.truths = truths
+        self.seed = seeds.pop()
+        self._conversations: list[dict] = []
+
+    def add(self, name: str, difficulty: str, blank=()) -> Conversation:
+        built = Conversation(self.truths, blank)
+        self._conversations.append(
             {
                 "id": name,
                 "difficulty": difficulty,
@@ -160,6 +170,19 @@ def build(truths: dict[str, dict]) -> dict:
             }
         )
         return built
+
+    def data(self) -> dict:
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "seed": self.seed,
+            "conversations": self._conversations,
+        }
+
+
+def build(truths: dict[str, dict]) -> dict:
+    """The tuning set for one generated set, from its ground truth per pack label."""
+    built = Conversations(truths)
+    conversation = built.add
 
     c = conversation("clean-review", "easy")
     c.review("review pack-03", "pack-03")
@@ -217,10 +240,9 @@ def build(truths: dict[str, dict]) -> dict:
     c.filter("only under 5", under=5)
     c.stop("only the 8 ones", "filter not understood")
 
-    return {"schema_version": SCHEMA_VERSION, "seed": seeds.pop(), "conversations": conversations}
+    return built.data()
 
 
-def write(data: dict, set_folder: Path) -> Path:
-    path = set_folder / CONVERSATIONS
+def write(data: dict, path: Path) -> Path:
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return path
