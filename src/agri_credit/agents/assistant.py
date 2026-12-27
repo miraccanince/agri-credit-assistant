@@ -57,6 +57,7 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
             "number": len(state["messages"]),
             "kind": None,
             "steps": 0,
+            "ran": [],
             "refusals": [],
             "fresh": [],
             "review": None,
@@ -106,7 +107,7 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
         if parsed is None:
             reason = "not an action"
         elif parsed[0] == "tool":
-            reason = steps.step_refusal(parsed[1], state.get("farm") is not None)
+            reason = steps.step_refusal(parsed[1], state.get("farm") is not None, turn["ran"])
             if reason is None and turn["steps"] >= limit:
                 return {"turn": {**turn, "stop_reason": f"step limit of {limit} tool steps"}}
         else:
@@ -148,6 +149,7 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
         turn["fresh"] = [*turn["fresh"], *refs]
         turn["missing"] = [*turn["missing"], *result.get("missing", [])]
         turn["steps"] += 1
+        turn["ran"] = [*turn["ran"], step]
         result_set["tool_turn"] = turn["number"]
         if tool == "review":
             review = {
