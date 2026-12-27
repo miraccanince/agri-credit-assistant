@@ -1,7 +1,6 @@
 """The FastAPI application: one chat endpoint that streams a turn as JSON lines."""
 
 import json
-from collections.abc import Callable
 from typing import Annotated
 
 from fastapi import FastAPI
@@ -20,10 +19,8 @@ class ChatRequest(BaseModel):
     ]
 
 
-def create_app(open_graph: Callable[[], object]) -> FastAPI:
-    """`open_graph` builds the assistant graph; it runs on the thread that runs the turns."""
+def create_app(turns: Turns) -> FastAPI:
     app = FastAPI(title="Agri credit assistant")
-    turns = Turns(open_graph)
 
     @app.post("/api/chat")
     def chat(request: ChatRequest) -> StreamingResponse:
