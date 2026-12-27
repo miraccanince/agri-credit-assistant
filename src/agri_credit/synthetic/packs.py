@@ -42,7 +42,8 @@ def write_set(seed: int, out: Path, count: int = BLOCK) -> Path:
         )
     ]
     folder = set_folder(seed, out)
-    shutil.rmtree(folder / "packs", ignore_errors=True)
+    if (folder / "packs").exists():
+        shutil.rmtree(folder / "packs")  # an error stops the run: a pack left behind is not in it
     folder.mkdir(parents=True, exist_ok=True)
     # The bank and the register hold the true records, whatever the documents state.
     true_farms = [pack.facts for pack in packs]
