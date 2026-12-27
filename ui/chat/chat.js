@@ -3,18 +3,15 @@
 const stylesheet = new URL("chat.css", document.currentScript.src).href;
 const template = document.createElement("template");
 template.innerHTML = `<div class="transcript" role="log" aria-label="Conversation"></div>
+<div class="suggestions" aria-label="Suggested questions" hidden></div>
 <form id="form" class="composer">
-          <label for="prompt" class="sr-only">For example: review pack-10</label>
-          <textarea id="prompt" rows="1" placeholder="For example: review pack-10" autocomplete="off"></textarea>
-          <div class="toolbar">
-            <span id="hint" class="hint">Enter to send, Shift+Enter for a new line</span>
-            <span id="count" class="count" aria-live="off"></span>
-            <button id="run" type="submit" class="send" aria-label="Send">
-              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </button>
-          </div>
-          <p id="notice" class="notice" role="status"></p>
-        </form>`;
+  <label for="prompt" class="sr-only">Message</label>
+  <textarea id="prompt" rows="1" placeholder="Ask about an application" autocomplete="off"></textarea>
+  <span class="count" hidden></span>
+  <button type="submit" class="send" aria-label="Send">
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+</form>`;
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -99,9 +96,13 @@ class PortableChat extends HTMLElement {
     this.form = root.querySelector("form");
     this.button = root.querySelector(".send");
     this.count = root.querySelector(".count");
+    this.suggestions = root.querySelector(".suggestions");
     this.history = [];
     this.busy = false;
     this.input.addEventListener("input", () => this.update());
+    this.suggestions.addEventListener("click", event => {
+      if (event.target.matches("button")) this.send(event.target.textContent);
+    });
     this.form.addEventListener("submit", event => {
       event.preventDefault();
       this.submit();
@@ -123,6 +124,7 @@ class PortableChat extends HTMLElement {
     this.input.style.height = (this.input.scrollHeight + this.input.offsetHeight - this.input.clientHeight) + "px";
     const length = Array.from(this.input.value).length;
     this.count.textContent = length + " / " + this.limit;
+    this.count.hidden = length < 0.9 * this.limit;
     this.count.classList.toggle("over", length > this.limit);
     this.button.disabled = this.busy || !this.input.value.trim() || length > this.limit;
   }
@@ -145,41 +147,50 @@ class PortableChat extends HTMLElement {
     this.history.push({role, text});
     if (follow) this.log.scrollTop = this.log.scrollHeight;
   }
+  // Questions offered above the input until the next one is sent.
+  suggest(questions) {
+    this.suggestions.replaceChildren(...questions.map(question => {
+      const button = el("button", "", question);
+      button.type = "button";
+      return button;
+    }));
+    this.suggestions.hidden = !questions.length;
+  }
   send(text) {
     this.input.value = text;
     this.update();
     return this.submit();
   }
-  // `reply(history, progress)` returns a string or {text, node}; `progress(node)` shows a node
-  // under the question until the answer arrives.
+  // `reply(history, progress)` returns a string or {text, node, suggestions}; `progress(text)`
+  // replaces the status under the question until the answer arrives.
   async submit() {
     const text = this.input.value.trim();
     if (this.busy || !text || Array.from(this.input.value).length > this.limit) return;
-    const notice = this.shadowRoot.querySelector(".notice");
-    if (typeof this.reply !== "function") {
-      notice.textContent = "Connect a reply handler to send a message.";
-      return;
-    }
+    if (typeof this.reply !== "function") throw new Error("Set `reply` to answer messages.");
     this.busy = true;
+    this.suggest([]);
     this.addMessage("user", text);
     this.input.value = "";
     this.update();
     this.input.focus();
-    notice.textContent = "Waiting for a reply…";
-    const pending = el("div", "pending");
-    this.log.lastElementChild.append(pending);
-    const progress = node => {
-      pending.append(node);
+    const turn = this.log.lastElementChild, pending = el("p", "pending");
+    turn.append(pending);
+    const progress = status => {
+      pending.textContent = status;
       this.log.scrollTop = this.log.scrollHeight;
     };
+    progress("Thinking");
     try {
       const answer = await this.reply(this.history.map(message => ({ ...message })), progress);
       pending.remove();
       if (typeof answer === "string") this.addMessage("assistant", answer);
-      else this.addMessage("assistant", answer.text, answer.node);
-      notice.textContent = "";
+      else {
+        this.addMessage("assistant", answer.text, answer.node);
+        this.suggest(answer.suggestions || []);
+        turn.scrollIntoView({ block: "start" });  // a long answer is read from its first line
+      }
     } catch (error) {
-      notice.textContent = `No reply received: ${error.message}`;
+      turn.append(el("p", "failed", `Something went wrong: ${error.message}`));
     } finally {
       pending.remove();
       this.busy = false;

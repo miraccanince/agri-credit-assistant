@@ -28,45 +28,44 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 table { border-collapse: collapse; font-size: 0.9rem; min-width: 100%; }
 th, td { text-align: left; padding: 0.3rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
 
-.composer { position: relative; margin: 0 auto 1rem; width: calc(100% - 2.5rem); max-width: 46rem; background: var(--panel); border: 1px solid var(--line); border-radius: 1.1rem; padding: 0.7rem 0.8rem 0.5rem; transition: border-color 0.15s; }
-.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-.composer textarea { display: block; width: 100%; background: transparent; border: 0; color: var(--text); font: inherit; resize: none; max-height: 40vh; padding: 0.1rem 0.1rem 0.6rem; border-bottom: 1px solid var(--line); }
+.suggestions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0 auto 0.6rem; width: calc(100% - 2.5rem); max-width: 46rem; }
+.suggestions[hidden], .count[hidden] { display: none; }
+.suggestions button { background: none; border: 1px solid var(--line); border-radius: 1rem; padding: 0.25rem 0.8rem; font-size: 0.88rem; color: var(--muted); }
+.suggestions button:hover { color: var(--text); border-color: var(--muted); }
+
+.composer { display: flex; align-items: flex-end; gap: 0.6rem; margin: 0 auto 1.1rem; width: calc(100% - 2.5rem); max-width: 46rem; background: var(--panel); border: 1px solid var(--line); border-radius: 1.5rem; padding: 0.4rem 0.4rem 0.4rem 1.1rem; transition: border-color 0.15s; }
+.composer:focus-within { border-color: var(--muted); }
+.composer textarea { flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); font: inherit; resize: none; max-height: 40vh; padding: 0.3rem 0; }
 .composer textarea:focus { outline: none; }
 .composer textarea::placeholder { color: var(--muted); }
-.toolbar { display: flex; align-items: center; gap: 0.6rem; padding-top: 0.45rem; }
-.hint { color: var(--muted); font-size: 0.8rem; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.count { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; margin-left: auto; }
+.count { align-self: center; color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
 .count.over { color: var(--bad); }
-.send { width: 2.1rem; height: 2.1rem; border-radius: 0.6rem; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; padding: 0; }
-.notice { color: var(--warn); font-size: 0.85rem; margin: 0.35rem 0 0; min-height: 0; }
-.notice:empty { display: none; }
+.send { flex: none; width: 2.1rem; height: 2.1rem; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; padding: 0; }
+.send:disabled { background: var(--raised); color: var(--muted); opacity: 1; }
 
-/* Answer cards (cards.js). */
-.applicant { font-weight: 600; margin: 0; }
-.applicant span { color: var(--muted); font-weight: 400; }
-.summary { margin: 0.1rem 0 0.8rem; color: var(--muted); }
+.pending, .failed { margin: 0.9rem 0 0; }
+.pending { color: var(--muted); }
+.pending::after { content: "…"; animation: pulse 1.2s ease-in-out infinite; }
+.failed { color: var(--bad); overflow-wrap: anywhere; }
+@keyframes pulse { 50% { opacity: 0.2; } }
+@media (prefers-reduced-motion: reduce) { .pending::after { animation: none; } }
+
+/* Answers (cards.js). */
+.lead { margin: 0 0 0.8rem; }
 .card { border: 1px solid var(--line); border-radius: 0.7rem; background: var(--panel); padding: 0.75rem 0.9rem; margin: 0.6rem 0; }
 .card h4 { margin: 0 0 0.5rem; font-size: 1rem; }
 .card dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.35rem 1rem; align-items: baseline; }
-.card dt { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.card dd { margin: 0; }
+.card dt { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.card dd { margin: 0; font-variant-numeric: tabular-nums; }
 .card .limits { color: var(--muted); font-size: 0.88rem; margin: 0.6rem 0 0; font-variant-numeric: tabular-nums; }
-.source { display: block; border: 0; padding: 0; background: none; text-align: left; color: var(--muted); font-size: 0.88rem; overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.source { border: 0; padding: 0; background: none; text-align: left; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .source:hover { color: var(--text); text-decoration-color: var(--accent); }
-.steps { color: var(--muted); font-size: 0.88rem; margin: 0 0 0.7rem; }
+.steps { color: var(--muted); font-size: 0.82rem; margin: 0.7rem 0 0; }
 .steps summary { cursor: pointer; width: fit-content; }
-.step { margin: 0.15rem 0; color: var(--muted); font-size: 0.88rem; }
-.pending { margin-top: 0.9rem; }
-
+.step { margin: 0.15rem 0; }
 
 @media (max-width: 48rem) {
-  .composer { width: calc(100% - 1.5rem); margin-bottom: 0.6rem; }
+  .composer, .suggestions { width: calc(100% - 1.5rem); }
+  .composer { margin-bottom: 0.6rem; }
   .transcript { padding: 0.75rem; }
-  .hint { display: none; }
-}
-@media (max-height: 34rem) {
-  .composer { margin-bottom: 0.4rem; padding: 0.4rem 0.6rem 0.3rem; }
-  .composer textarea { max-height: 28vh; padding-bottom: 0.3rem; }
-  .toolbar { padding-top: 0.25rem; }
-  .notice { margin-top: 0.15rem; }
 }
