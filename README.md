@@ -1,7 +1,7 @@
 # agri-credit-assistant
 
 Plan: [docs/roadmap.md](docs/roadmap.md).
-Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md), [conversation set](docs/design/conversations.md), [model choice](docs/design/model-choice.md).
+Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md), [conversation set](docs/design/conversations.md), [API](docs/design/api.md), [model choice](docs/design/model-choice.md).
 
 ## Setup
 
@@ -107,7 +107,7 @@ Optional. With Docker running, a self-hosted [Langfuse](https://langfuse.com/sel
    ```
 
 2. Start the services with `docker compose up -d`, then wait until `curl http://localhost:3000/api/public/health` answers.
-3. Add `TRACING=langfuse` and `--env-file .env` to a chat or evaluation command:
+3. Add `TRACING=langfuse` and `--env-file .env` to a chat, server or evaluation command:
 
    ```sh
    TRACING=langfuse ASSISTANT_MODEL=ollama OLLAMA_MODEL=qwen3:8b-q4_K_M \
@@ -117,6 +117,22 @@ Optional. With Docker running, a self-hosted [Langfuse](https://langfuse.com/sel
 4. Open http://localhost:3000 and sign in as `admin@example.com` with `LANGFUSE_UI_PASSWORD` from `.env`.
 
 `docker compose down` stops the services and keeps the traces; `docker compose down -v` also deletes them. The containers are capped at 5.25 GiB together. On a 16 GB machine an 8B model next to them causes heavy swapping, so start Langfuse only when you need traces. What is recorded: [assistant design](docs/design/assistant.md#traces).
+
+## Chat API
+
+```sh
+ASSISTANT_MODEL=ollama OLLAMA_MODEL=qwen3:8b-q4_K_M \
+  uv run --locked python scripts/serve.py --set data/generated/seed-42 --db results/packs.sqlite
+```
+
+Serves the same assistant on `http://127.0.0.1:8000` (`--host` and `--port` change it); the settings, traces included, are those of the [terminal chat](#assistant-chat). `POST /api/chat` takes one message and streams the turn as JSON lines, the steps first and then the answer with its sources:
+
+```sh
+curl -N http://127.0.0.1:8000/api/chat -H 'Content-Type: application/json' \
+  -d '{"conversation": "c1", "message": "review pack-10"}'
+```
+
+Conversations are kept in memory until the server stops. There is no login: keep it on this machine. Contract: [API design](docs/design/api.md).
 
 ## Tests and lint
 
