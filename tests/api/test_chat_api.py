@@ -5,7 +5,9 @@ from fastapi.testclient import TestClient
 
 from agri_credit.agents.assistant import ask, build
 from agri_credit.agents.models import FakeModel
+from agri_credit.agents.tracing import untraced
 from agri_credit.api.app import MAX_MESSAGE, create_app
+from agri_credit.api.turns import Turns
 from agri_credit.ingestion import ingest
 from agri_credit.ingestion.store import read_only
 from agri_credit.tools.rules import BANK_RECORDS
@@ -24,9 +26,14 @@ def files(sets, tmp_path_factory):
 
 class Client:
     def __init__(self, files, script):
-        self.model = FakeModel(script)
-        app = create_app(lambda: build(*map(read_only, files), self.model, 6))
-        self.http = TestClient(app)
+        self.traced = []  # the id of every conversation that reached the assistant
+
+        def trace(graph, conversation):
+            self.traced.append(conversation)
+            return untraced(graph, conversation)
+
+        turns = Turns(lambda: tuple(map(read_only, files)), FakeModel(script), 6, trace)
+        self.http = TestClient(create_app(turns))
 
     def send(self, message, conversation="c1"):
         body = {"conversation": conversation, "message": message}
@@ -74,6 +81,15 @@ def test_conversations_share_nothing(files):
     assert (answer["intent"], answer["applicant"]) == ("nothing_to_filter", None)
 
 
+def test_each_conversation_starts_the_script_and_its_trace_session_once(files):
+    client = Client(files, [[REVIEW, FINDINGS]])
+    first, second = client.send("review pack-10", "c1"), client.send("review pack-10", "c2")
+    assert first == second
+    assert first[-1]["intent"] == "findings"
+    client.send("only the hectares ones", "c1")
+    assert client.traced == ["c1", "c2"]
+
+
 def test_a_model_failure_is_an_error_event_and_the_server_keeps_answering(files):
     client = Client(files, [[], [REVIEW, FINDINGS]])
     [error] = client.send("review pack-10")
@@ -94,4 +110,4 @@ def test_a_model_failure_is_an_error_event_and_the_server_keeps_answering(files)
 def test_invalid_requests_are_refused_without_a_turn(files, body):
     client = Client(files, [])
     assert client.http.post("/api/chat", json=body).status_code == 422
-    assert client.model.contexts == []
+    assert client.traced == []
