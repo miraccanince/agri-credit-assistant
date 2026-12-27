@@ -182,12 +182,14 @@ def findings_markdown(report: dict) -> str:
     alarms = findings["false_alarms"]
     lines += [
         "",
-        "False alarms (the near-miss subset is part of the count):",
+        "False alarms (the near-miss subset is part of the count; only packs with one are listed):",
         "",
         "| Pack | Clean | False alarms | Of which near-miss |",
         "|---|---|---|---|",
     ]
     for pack, a in alarms["per_pack"].items():
+        if not a["false_alarms"]:
+            continue
         clean = "yes" if a["clean"] else "no"
         lines.append(f"| {pack} | {clean} | {a['false_alarms']} | {a['near_miss']} |")
     for label, key in (
