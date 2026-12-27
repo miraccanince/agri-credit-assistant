@@ -78,7 +78,7 @@ The assistant was changed after looking at failures on this set, so it is the **
 | `questions-1.json` | measured once unseen (71 of 102), a tuning set since then |
 | `questions-2.json` | unseen: written and committed before the work on the failures of set 1 |
 
-- Every question is written by hand and used once across all sets. The seed picks the packs, never one of the first 20.
+- Every question is written by hand and used once across all sets. The seed picks the packs, never one of the first 20, so the generated set needs at least 80 packs. For a smaller set the question files are not written, and those left from a larger set are deleted.
 - 10 easy conversations (review, filter, a question about the form or the bank), 10 medium (three questions about lists, totals or findings), 12 hard (a question out of scope with an applicant switch, or a value that could not be read).
 - **A set is committed before a model sees it.** Once the assistant is changed in response to its result, it is a tuning set and a new one is needed.
 - A model that knows the expected outcomes passes 99 of the 102 turns, so those can be answered with the tools. The other three are one conversation that starts with a sentence such as "review ... and tell me what does not add up": code reads "not" as a negation and refuses to choose an applicant. It is a fault of the assistant found while writing the set, so the turns stay in and count as failed.

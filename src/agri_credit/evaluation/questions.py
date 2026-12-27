@@ -239,14 +239,19 @@ SECOND = Wordings(
         ("Which loan amount did they fill in?", "requested_amount_eur"),
     ),
 )
+PACKS = 60  # sampled per question set; the questions use the first ones
 SETS = {"questions-1.json": FIRST, "questions-2.json": SECOND}
+
+
+def eligible(truths: dict[str, dict]) -> list[str]:
+    """The packs a question set may use: all but the first block, which the tuning set uses."""
+    return sorted(pack for pack in truths if int(pack.removeprefix("pack-")) > BLOCK)
 
 
 def build_questions(truths: dict[str, dict], wordings: Wordings) -> dict:
     """One question set for a generated set, from its ground truth per pack label."""
     built = Conversations(truths)
-    names = [pack for pack in truths if int(pack.removeprefix("pack-")) > BLOCK]
-    packs = iter(random.Random(f"{built.seed}-{wordings.name}").sample(sorted(names), 60))
+    packs = iter(random.Random(f"{built.seed}-{wordings.name}").sample(eligible(truths), PACKS))
 
     def start(c, message: str) -> str:
         pack = next(packs)
