@@ -16,7 +16,7 @@ flowchart LR
 uv run --locked python scripts/generate_conversations.py --set data/generated/seed-42
 ```
 
-Writes `conversations.json` into the set folder, next to `packs/`. It reads only the ground truth files. The same set always gives a byte-identical file. Code: `src/agri_credit/evaluation/conversations.py`.
+Writes `conversations.json` (the tuning set) and `unseen_conversations.json` into the set folder, next to `packs/`. It reads only the ground truth files. The same set always gives a byte-identical file. Code: `src/agri_credit/evaluation/conversations.py`.
 
 ## Format
 
@@ -66,13 +66,26 @@ The builder tracks the bound pack and the previous result as the assistant contr
 
 10 conversations of 3 or 4 turns over 10 packs: 3 easy (review, type filters, a total, a clean pack), 3 medium (bank loans with a principal filter, a repeated review, form values and an out-of-scope question), 4 hard (applicant switch and a refused ambiguous switch, unknown applicant and a mention outside a switch, a blanked value, numeric filter bounds and a filter that is not understood). The list is in `build()`.
 
+The assistant was changed after looking at failures on this set, so it is the **tuning set**. Its result does not estimate accuracy on new questions.
+
+## Unseen questions
+
+`unseen_conversations.json`: 102 turns in 32 conversations, at most 92 of them for the model. Code: `src/agri_credit/evaluation/unseen.py`. Same format, builder and checks.
+
+- Every wording is written by hand and used once per set; none is in the tuning set. The seed picks the packs, never one of the first 20.
+- 10 easy conversations (review, filter, a question about the form or the bank), 10 medium (three questions about lists, totals or findings), 12 hard (a question out of scope with an applicant switch, or a value that could not be read).
+- **The questions were committed before a model saw them, and the assistant is not changed in response to the result.** Once it is, this set becomes a tuning set too and a new one is needed.
+- A model that knows the expected outcomes passes 99 of the 102 turns, so those can be answered with the tools. The other three are one conversation that starts with "review ... and tell me what does not add up": code reads "not" as a negation and refuses to choose an applicant. It is a fault of the assistant found while writing the set, so the turns stay in and count as failed.
+
+Limits: the same person wrote the questions and the assistant; switch and filter messages follow the documented grammar; permit maximum and balance sheet value are not asked, because no tool returns them outside a review. An answer that cites more rows than asked still passes, as in the tuning set.
+
 ## Evaluation
 
 ```sh
 uv run --locked python scripts/evaluate_conversations.py --set data/generated/seed-42 --db results/packs.sqlite --out results/seed-42
 ```
 
-Each conversation runs as its own conversation id through the assistant graph, with the model from `ASSISTANT_MODEL` and `MAX_STEPS` as in the terminal chat. Code: `src/agri_credit/evaluation/conversation_eval.py`.
+`--unseen` runs the unseen questions instead. Each conversation runs as its own conversation id through the assistant graph, with the model from `ASSISTANT_MODEL` and `MAX_STEPS` as in the terminal chat. Code: `src/agri_credit/evaluation/conversation_eval.py`.
 
 - **Blanked values:** a conversation with `blank` runs on a fresh ingest of its blanked packs in a temporary folder, where each blanked value is extracted as an empty string. Validation rejects it as it would an unreadable value. The other conversations use `--db`.
 - **Fake model:** `FAKE_MODEL_SCRIPT` holds an object with one script per conversation id, each a list of actions per turn. `tests/evaluation/fake_conversations.json` passes every turn; CI runs it. It shows that the set, the loop and the checks agree, not answer quality.
