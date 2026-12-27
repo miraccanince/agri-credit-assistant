@@ -4,29 +4,47 @@ Contract: docs/design/api.md. Events carry only what code validated or stored, n
 model wrote.
 """
 
+import copy
 import logging
 import queue
+import sqlite3
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 
-from agri_credit.agents.assistant import shown_rows
+from agri_credit.agents.assistant import build, shown_rows
 from agri_credit.agents.filters import describe
+from agri_credit.agents.models import ChatModel
+from agri_credit.agents.tracing import Tracer
+
+# opens the packs and the bank records
+OpenStores = Callable[[], tuple[sqlite3.Connection, sqlite3.Connection]]
 
 
 class Turns:
-    """Runs turns one at a time on a single thread, which also opens the graph: SQLite
-    connections stay on the thread that made them, and one local model serves one turn."""
+    """Runs turns one at a time on a single thread, which also opens the stores: SQLite
+    connections stay on the thread that made them, and one local model serves one turn.
 
-    def __init__(self, open_graph: Callable[[], object]):
+    Each conversation has its own graph and its own copy of the model, so a fake model's script
+    starts at the beginning for every conversation."""
+
+    def __init__(self, open_stores: OpenStores, model: ChatModel, limit: int, trace: Tracer):
         self._thread = ThreadPoolExecutor(max_workers=1)
-        self._graph = self._thread.submit(open_graph).result()
+        self._stores = self._thread.submit(open_stores).result()
+        self._model, self._limit, self._trace = model, limit, trace
+        self._graphs: dict[str, object] = {}
+
+    def _graph(self, conversation: str):
+        if conversation not in self._graphs:
+            graph = build(*self._stores, copy.deepcopy(self._model), self._limit)
+            self._graphs[conversation] = self._trace(graph, conversation)
+        return self._graphs[conversation]
 
     def run(self, conversation: str, message: str) -> Iterator[dict]:
         events = queue.SimpleQueue()
 
         def work():
             try:
-                for event in turn_events(self._graph, conversation, message):
+                for event in turn_events(self._graph(conversation), conversation, message):
                     events.put(event)
             except RuntimeError as error:  # Ollama unreachable, or a fake script that ran out
                 events.put({"event": "error", "message": str(error)})

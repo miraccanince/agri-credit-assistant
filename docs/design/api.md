@@ -11,7 +11,7 @@ flowchart LR
 
 ## `POST /api/chat`
 
-Request: `{"conversation": "<id, 1 to 64 characters>", "message": "<1 to 4000 characters>"}`. Anything else gets a 422. The caller picks the id; two ids share nothing.
+Request: `{"conversation": "<id, 1 to 64 characters>", "message": "<1 to 4000 characters>"}`. Anything else gets a 422. The caller picks the id; two ids share nothing: each has its own graph, trace session and copy of the model, so a fake model's script starts from the beginning in every conversation.
 
 Response: `application/x-ndjson`, one JSON object per line. Zero or more `step` events, then exactly one `answer` or `error`.
 
