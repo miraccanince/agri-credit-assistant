@@ -13,6 +13,7 @@ from agri_credit.synthetic.pdf import ApplicationForm, application_form
 TYPES = ("hectares", "machinery", "animal_count", "permit", "undisclosed_loan")
 NEAR_MISS_TYPES = ("hectares", "machinery", "permit")
 FINDING_COUNTS = (0,) * 5 + (1,) * 4 + (2,) * 4 + (3,) * 4 + (4,) * 3
+BLOCK = len(FINDING_COUNTS)  # packs per pack mix
 MIN_PER_TYPE = 3
 NEAR_MISS_CHANCE = 0.4
 HECTARES_TOLERANCE = Decimal("0.50")
@@ -36,12 +37,22 @@ class PlantedPack:
 
 
 def plan_set(seed: int, farms: list[Farm]) -> list[tuple[Plant, ...]]:
-    """The plants of every farm's pack, drawn from the seed until the pack mix rules hold.
+    """The plants of every farm's pack, planned in blocks of `BLOCK` packs that each hold the
+    pack mix. A block does not depend on the ones after it, so a larger set starts with the
+    packs of a smaller one."""
+    plan = []
+    for start in range(0, len(farms), BLOCK):
+        name = f"{seed}-plan-{start // BLOCK}" if start else f"{seed}-plan"
+        plan += _plan_block(random.Random(name), farms[start : start + BLOCK])
+    return plan
+
+
+def _plan_block(rng: random.Random, farms: list[Farm]) -> list[tuple[Plant, ...]]:
+    """Drawn until the pack mix rules hold.
 
     The first near-miss of each type sits exactly on the tolerance. A permit near-miss needs a
     permit maximum above the animal total, or setting it equal would change nothing.
     """
-    rng = random.Random(f"{seed}-plan")
     while True:
         counts = list(FINDING_COUNTS)
         rng.shuffle(counts)
