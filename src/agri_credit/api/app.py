@@ -2,7 +2,6 @@
 chat."""
 
 import json
-from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated
 
@@ -23,11 +22,9 @@ class ChatRequest(BaseModel):
     ]
 
 
-def create_app(open_graph: Callable[[], object], ui: Path) -> FastAPI:
-    """`open_graph` builds the assistant graph; it runs on the thread that runs the turns.
-    `ui` is the folder of the web chat, served at the root."""
+def create_app(turns: Turns, ui: Path) -> FastAPI:
+    """`ui` is the folder of the web chat, served at the root."""
     app = FastAPI(title="Agri credit assistant")
-    turns = Turns(open_graph)
 
     @app.post("/api/chat")
     def chat(request: ChatRequest) -> StreamingResponse:
