@@ -39,9 +39,8 @@ function findingCard({ data, sources }) {
     list.append(make("dt", "", value), make("dd", "", sourceLine(source)));
   });
   const card = make("section", "card", make("h4", "", FINDINGS[data.type] || words(data.type)), list);
-  if (data.type !== "undisclosed_loan") {
-    card.append(make("p", "limits", `Difference ${data.difference}, tolerance ${data.tolerance}`));
-  }
+  const difference = data.type === "undisclosed_loan" ? "Missing loans" : "Difference";
+  card.append(make("p", "limits", `${difference} ${data.difference}, tolerance ${data.tolerance}`));
   return card;
 }
 
