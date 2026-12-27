@@ -1,12 +1,12 @@
 """Replay the conversation set through the assistant and score each turn (conversation evaluation).
 
-Usage: evaluate_conversations.py --set DIR --db PATH --out DIR [--unseen]
+Usage: evaluate_conversations.py --set DIR --db PATH --out DIR [--questions FILE]
 
-Reads DIR/conversations.json, or with --unseen DIR/unseen_conversations.json (both written by
-generate_conversations.py), PATH (written by
-ingest_packs.py) and DIR/bank_records.sqlite. The model comes from ASSISTANT_MODEL as in chat.py;
-with `fake`, FAKE_MODEL_SCRIPT holds one script per conversation id. TRACING=langfuse records each
-turn. Writes conversation_report.json and conversation_report.md to the --out folder.
+Reads DIR/conversations.json, or the question set in DIR named by --questions (all written by
+generate_conversations.py), PATH (written by ingest_packs.py) and DIR/bank_records.sqlite. The
+model comes from ASSISTANT_MODEL as in chat.py; with `fake`, FAKE_MODEL_SCRIPT holds one script per
+conversation id. TRACING=langfuse records each turn. Writes conversation_report.json and
+conversation_report.md to the --out folder.
 """
 
 import argparse
@@ -19,7 +19,7 @@ from agri_credit.agents.models import model_from_env
 from agri_credit.agents.tracing import tracer_from_env
 from agri_credit.evaluation.conversation_eval import run, write
 from agri_credit.evaluation.conversations import CONVERSATIONS
-from agri_credit.evaluation.unseen import UNSEEN
+from agri_credit.evaluation.questions import SETS
 from agri_credit.tools.rules import BANK_RECORDS
 
 
@@ -38,9 +38,9 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument("--set", type=Path, required=True, dest="set_folder")
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--unseen", action="store_true", help="the questions not used for tuning")
+    parser.add_argument("--questions", choices=[CONVERSATIONS, *SETS], default=CONVERSATIONS)
     args = parser.parse_args(argv)
-    questions = UNSEEN if args.unseen else CONVERSATIONS
+    questions = args.questions
     if not (args.set_folder / questions).is_file():
         parser.error(f"{args.set_folder} has no {questions}; run generate_conversations.py")
     if not args.db.is_file():
