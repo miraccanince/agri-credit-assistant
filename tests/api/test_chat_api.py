@@ -9,6 +9,7 @@ from agri_credit.agents.assistant import ask, build
 from agri_credit.agents.models import FakeModel
 from agri_credit.agents.tracing import untraced
 from agri_credit.api.app import MAX_MESSAGE, create_app
+from agri_credit.api.sources import Sources
 from agri_credit.api.turns import Turns
 from agri_credit.ingestion import ingest
 from agri_credit.ingestion.store import read_only
@@ -36,7 +37,8 @@ class Client:
             return untraced(graph, conversation)
 
         turns = Turns(lambda: tuple(map(read_only, files)), FakeModel(script), 6, trace)
-        self.http = TestClient(create_app(turns, UI))
+        db, bank = files
+        self.http = TestClient(create_app(turns, Sources(bank.parent, db), UI))
 
     def send(self, message, conversation="c1"):
         body = {"conversation": conversation, "message": message}

@@ -1,6 +1,6 @@
 # Chat API
 
-Contract for the HTTP layer over the [assistant](assistant.md). It adds no logic of its own: the same graph answers in the terminal and here.
+Contract for the HTTP layer over the [assistant](assistant.md). The same graph answers in the terminal and here.
 
 ```mermaid
 flowchart LR
@@ -24,6 +24,20 @@ Response: `application/x-ndjson`, one JSON object per line. Zero or more `step` 
 | `error` | `message` |
 
 No event contains text written by the model. An error is an event, not a status code, because the response has already started; the conversation can continue with the next message.
+
+## Sources
+
+`POST /api/source` takes `{"pack": "pack-10", "source": <a source from an answer>}` and returns where the value is:
+
+| `kind` | Fields | For |
+|---|---|---|
+| `page` | `width`, `height` and `box` (x0, top, x1, bottom), in points | PDF documents |
+| `table` | `columns`, `rows` (`label`, `cells`), `mark` (row and column index) | the Excel sheets, and the cited row of the bank loans |
+
+`GET /api/page?pack=&file=&page=` returns a PDF page as a PNG.
+
+- The box comes from the same table reading as the [extraction](extraction.md) (`extraction.pdf.locate`), so the marked cell is the one the value was read from. A source without a row marks the whole table.
+- Only the pack documents that ingestion reads can be opened, only for ingested packs, and only the pack's own bank loans. Anything else, ground truth included, is a 404.
 
 ## Decisions
 

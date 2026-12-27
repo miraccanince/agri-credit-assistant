@@ -16,6 +16,7 @@ from agri_credit.agents.assistant import max_steps
 from agri_credit.agents.models import model_from_env
 from agri_credit.agents.tracing import tracer_from_env
 from agri_credit.api.app import create_app
+from agri_credit.api.sources import Sources
 from agri_credit.api.turns import Turns
 from agri_credit.ingestion.store import read_only
 from agri_credit.tools.rules import BANK_RECORDS
@@ -35,8 +36,9 @@ def main(argv: list[str] | None = None) -> None:
     def open_stores():
         return read_only(args.db), read_only(args.set_folder / BANK_RECORDS)
 
+    sources = Sources(args.set_folder, args.db)
     turns = Turns(open_stores, model, limit, trace)
-    uvicorn.run(create_app(turns, UI), host=args.host, port=args.port)
+    uvicorn.run(create_app(turns, sources, UI), host=args.host, port=args.port)
 
 
 if __name__ == "__main__":
