@@ -34,7 +34,8 @@ def parse(proposal: str) -> tuple[str, dict] | None:
     return None
 
 
-def step_refusal(step: dict, bound: bool) -> str | None:
+def step_refusal(step: dict, bound: bool, ran: list[dict]) -> str | None:
+    """`ran` are the tool steps that already ran this turn."""
     tool, params = step["tool"], step["params"]
     if not isinstance(tool, str):
         return "tool must be a name from the catalogue"
@@ -52,6 +53,11 @@ def step_refusal(step: dict, bound: bool) -> str | None:
             return f"{name} must be one of {', '.join(allowed)}"
     if not bound:
         return "no applicant is bound"
+    if step in ran:
+        return (
+            f"{tool} already ran this turn and its rows are in `rows`: do not call it again; "
+            "reply with an answer, an object with intent and refs"
+        )
     return None
 
 

@@ -8,6 +8,8 @@ from agri_credit.agents.steps import BOUND
 from agri_credit.tools import rules
 
 REVIEW = {"tool": "review", "params": {}}
+LOANS = {"tool": "bank_loans", "params": {}}
+FACTS = {"tool": "farm_facts", "params": {}}
 PACK_10 = "Applicant: Oakridge Holdings Ltd (F-010, pack-10)"
 FINDINGS_10 = [f"s1.r{n}" for n in range(1, 5)]  # hectares, animal count, permit, loan
 
@@ -182,9 +184,37 @@ def test_a_partial_review_renders_its_skipped_checks(stores):
     ]
 
 
+def test_a_tool_runs_once_per_turn_with_the_same_parameters(stores):
+    db, _, bank = stores
+    parcels, animals = (
+        {"tool": "list_values", "params": {"entity": entity}} for entity in ("parcels", "animals")
+    )
+    answer = {"intent": "values", "refs": ["s1.r1"]}
+    state, model = chat(db, bank, [parcels, parcels, animals, answer])
+    assert state["turn"]["steps"] == 2  # other parameters are another call
+    [reason] = state["turn"]["refusals"]
+    assert reason.startswith("list_values already ran this turn")
+    assert model.contexts[2]["refusal"] == reason
+    assert state["turn"]["intent"] == "values"
+
+
+def test_the_same_tool_runs_again_in_a_later_turn(stores):
+    db, _, bank = stores
+    model = FakeModel(
+        [
+            [LOANS, {"intent": "values", "refs": ["s1.r1"]}],
+            [LOANS, {"intent": "cannot_answer", "refs": []}],
+        ]
+    )
+    graph = build(db, bank, model, 6)
+    ask(graph, "c1", "review pack-10")
+    turn = ask(graph, "c1", "What bank loans does this farm have?")["turn"]
+    assert (turn["steps"], turn["refusals"]) == (1, [])
+
+
 def test_the_step_limit_ends_the_turn_without_another_tool_run(stores):
     db, _, bank = stores
-    state, model = chat(db, bank, [REVIEW, REVIEW, REVIEW], limit=2)
+    state, model = chat(db, bank, [REVIEW, LOANS, FACTS], limit=2)
     assert state["turn"]["steps"] == 2 and len(model.contexts) == 3
     assert state["answer"] == f"{PACK_10}\nCannot answer: step limit of 2 tool steps."
 
