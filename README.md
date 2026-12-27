@@ -46,6 +46,8 @@ Scores the extracted records in `--db` and the findings in `--findings` against 
 - `extraction_report.json` and `.md`: per document type and in total, correct, wrong value, missed, unmatched and duplicate counts, rejected records and packs, coverage and value accuracy. Rules: [extraction scoring](docs/design/extraction.md#scoring-extraction).
 - `findings_report.json` and `.md`: recall per type, false alarms per pack with the near-miss subset (clean packs and packs with findings apart), duplicates, source correctness and value mismatches. Rules: [finding scoring](docs/design/extraction.md#scoring-findings).
 
+Measured on all 2,000 packs ([reports](https://github.com/miraccanince/agri-credit-assistant/pull/76)): 108,180 of 108,180 values extracted correctly, 3,600 of 3,600 planted findings found with the right values and sources, and no false alarm among 1,628 near-misses. The documents of a type all come from one template and are generated, so this shows that extraction and rules are consistent with the generator, not that they work on other layouts or real documents.
+
 A ratio with no data is reported as undefined. Each report lists the seed and the commands that produced it.
 
 ## Conversation set
