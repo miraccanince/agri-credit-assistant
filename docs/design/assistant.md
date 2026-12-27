@@ -186,7 +186,7 @@ class ChatModel(Protocol):
 
 ## Repeated tool calls
 
-The first measured run (`qwen3:8b-q4_K_M`, code `858c3ff`) had 9 failed turns; 5 ended at the step limit, because the model kept calling the tool it had just run. Two changes address this:
+The first measured run (`qwen3:8b-q4_K_M`, code `858c3ff`) had 9 failed turns; 5 ended at the step limit. The report counts tool steps but does not record which tools ran, so repeated calls are the assumed cause, not a measured one; with repeats refused, no turn reached the limit. Two changes:
 
 - code refuses a tool that already ran this turn with the same parameters, and the reason tells the model to answer from the rows it has;
 - the prompt says when to answer after a value lookup, as it already did for a review.
