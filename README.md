@@ -131,7 +131,7 @@ Open http://127.0.0.1:8000 and pick a suggested review. It is the same assistant
 
 Click a source to see the document with the value marked:
 
-![The application form with the stated hectares marked](docs/images/source.png)
+![The application form with the stated animals marked](docs/images/source.png)
 
 The page uses `POST /api/chat`, which takes one message and streams the turn as JSON lines, the steps first and then the answer with its sources:
 
