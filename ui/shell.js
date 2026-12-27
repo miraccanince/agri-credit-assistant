@@ -34,6 +34,13 @@ let current = null;  // id of the open conversation, also its id on the server
 
 function setChatting(on) { document.body.classList.toggle("chatting", on); }
 
+// The applicant the conversation is about, in the top bar.
+function showApplicant(applicant) {
+  document.getElementById("applicant").textContent = applicant
+    ? `${applicant.business_name || applicant.farm_id} · ${applicant.farm_id}, ${applicant.pack}`
+    : "";
+}
+
 // A fresh element per conversation, so the page only shows the one that is open.
 function freshChat(id, messages) {
   const old = document.querySelector("portable-chat");
@@ -43,16 +50,18 @@ function freshChat(id, messages) {
   for (const { role, text, steps, answer } of messages) {
     chat.addMessage(role, text, answer ? answerCard(answer, steps) : null);
   }
+  showApplicant(messages.at(-1)?.answer.applicant);
   chat.reply = async (history, progress) => {
     setChatting(true);
     const question = history[history.length - 1], steps = [];
     const answer = await runTurn(id, question.text, step => {
       steps.push(step);
-      progress(stepLine(step));
+      progress(stepText(step));
     });
     messages = [...messages, question, { role: "assistant", text: answer.text, steps, answer }];
     remember(id, messages);
-    return { text: answer.text, node: answerCard(answer, steps) };
+    if (id === current) showApplicant(answer.applicant);
+    return { text: answer.text, node: answerCard(answer, steps), suggestions: suggestions(answer) };
   };
   return chat;
 }
