@@ -4,7 +4,8 @@ Usage: generate_conversations.py --set DIR
 
 Writes DIR/conversations.json, the set used to tune the assistant, and
 DIR/unseen_conversations.json. The same generated set always gives byte-identical files. The unseen
-set needs more than the first 20 packs; without them it is not written.
+set needs 60 packs besides the first 20; in a smaller set it is not written, and one left from a
+larger set is deleted.
 """
 
 import argparse
@@ -12,8 +13,7 @@ from pathlib import Path
 
 from agri_credit.evaluation.conversations import CONVERSATIONS, build, write
 from agri_credit.evaluation.report import load_truths
-from agri_credit.evaluation.unseen import UNSEEN, build_unseen
-from agri_credit.synthetic.planting import BLOCK
+from agri_credit.evaluation.unseen import PACKS, UNSEEN, build_unseen, eligible
 
 
 def main(argv: list[str] | None = None) -> list[Path]:
@@ -24,7 +24,9 @@ def main(argv: list[str] | None = None) -> list[Path]:
     if not truths:
         parser.error(f"--set {args.set_folder} has no ground truth files")
     paths = [write(build(truths), args.set_folder / CONVERSATIONS)]
-    if len(truths) > BLOCK:
+    if len(eligible(truths)) < PACKS:
+        (args.set_folder / UNSEEN).unlink(missing_ok=True)  # it would ask about packs that are gone
+    else:
         paths.append(write(build_unseen(truths), args.set_folder / UNSEEN))
     for path in paths:
         print(path)

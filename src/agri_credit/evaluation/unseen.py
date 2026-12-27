@@ -10,6 +10,7 @@ from agri_credit.evaluation.conversations import Conversations
 from agri_credit.synthetic.planting import BLOCK, FINDING, TYPES
 
 UNSEEN = "unseen_conversations.json"
+PACKS = 60  # sampled per set; the questions use the first ones
 
 PARCELS = "parcel_list.total_hectares"
 ANIMALS = "animal_register.total_animals"
@@ -119,11 +120,15 @@ MISSING = (  # question, blanked form value
 )
 
 
+def eligible(truths: dict[str, dict]) -> list[str]:
+    """The packs the unseen set may use: all but the first block, which the tuning set uses."""
+    return sorted(pack for pack in truths if int(pack.removeprefix("pack-")) > BLOCK)
+
+
 def build_unseen(truths: dict[str, dict]) -> dict:
     """The unseen set for one generated set, from its ground truth per pack label."""
     built = Conversations(truths)
-    names = [pack for pack in truths if int(pack.removeprefix("pack-")) > BLOCK]
-    packs = iter(random.Random(f"{built.seed}-unseen").sample(sorted(names), 60))
+    packs = iter(random.Random(f"{built.seed}-unseen").sample(eligible(truths), PACKS))
 
     def start(c, message: str) -> str:
         pack = next(packs)
