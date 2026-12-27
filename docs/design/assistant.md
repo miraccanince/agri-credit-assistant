@@ -183,6 +183,15 @@ class ChatModel(Protocol):
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server |
 | `MAX_STEPS` | `6` | tool steps per turn |
 
+## Traces
+
+Off by default. With `TRACING=langfuse`, `agents/tracing.py` attaches the Langfuse callback handler to the compiled graph; the loop itself does not know about Langfuse, and the SDK is imported only when tracing is on.
+
+- One trace per user turn, named `question`, with one span per graph step and routing decision. The span of `run_tool` contains one span named after the read tool, with its parameters and result.
+- The turns of a conversation share a session (the conversation id). Evaluation runs tag each trace with `scenario:<conversation id>` and `difficulty:<level>`.
+- The base URL defaults to the local server, never to the hosted service.
+- Spans are sent in the background. If the server is unreachable, the turn still completes; the SDK logs the failed export and may retry for up to a minute before the process exits.
+
 ## Tests this contract requires
 
 Fake-model tests in #42 and #43 cover at least:
@@ -195,6 +204,8 @@ Fake-model tests in #42 and #43 cover at least:
 ## Dependencies
 
 - `langgraph`: the state graph, conditional edges and checkpointer. A plain loop could run these nodes, but the checkpointer per conversation, and later the approval interrupt and per-node tracing, would have to be built by hand. Whether the loop beats a single-plan workflow is measured on the conversation set (M4 and M5), not assumed.
+- `langchain-core`: `RunnableLambda` gives each read tool its own span. Already installed by `langgraph`; declared because the code imports it.
+- `langfuse`: the callback handler that turns graph steps into spans. Imported only when tracing is on.
 - No Ollama client: the standard library covers one JSON POST.
 
 ## Changes for this slice

@@ -4,8 +4,8 @@ Usage: evaluate_conversations.py --set DIR --db PATH --out DIR
 
 Reads DIR/conversations.json (written by generate_conversations.py), PATH (written by
 ingest_packs.py) and DIR/bank_records.sqlite. The model comes from ASSISTANT_MODEL as in chat.py;
-with `fake`, FAKE_MODEL_SCRIPT holds one script per conversation id. Writes
-conversation_report.json and conversation_report.md to the --out folder.
+with `fake`, FAKE_MODEL_SCRIPT holds one script per conversation id. TRACING=langfuse records each
+turn. Writes conversation_report.json and conversation_report.md to the --out folder.
 """
 
 import argparse
@@ -15,6 +15,7 @@ from pathlib import Path
 
 from agri_credit.agents.assistant import max_steps
 from agri_credit.agents.models import model_from_env
+from agri_credit.agents.tracing import tracer_from_env
 from agri_credit.evaluation.conversation_eval import run, write
 from agri_credit.tools.rules import BANK_RECORDS
 
@@ -35,8 +36,8 @@ def main(argv: list[str] | None = None) -> dict:
         parser.error(f"{args.set_folder} has no conversations.json; run generate_conversations.py")
     if not args.db.is_file():
         parser.error(f"--db {args.db} does not exist")
-    model, limit = model_from_env(), max_steps()
-    report = run(args.set_folder, args.db, args.set_folder / BANK_RECORDS, model, limit)
+    model, limit, trace = model_from_env(), max_steps(), tracer_from_env()
+    report = run(args.set_folder, args.db, args.set_folder / BANK_RECORDS, model, limit, trace)
     report = {"model": model_name(), **report}
     for path in write(report, args.out):
         print(path)
