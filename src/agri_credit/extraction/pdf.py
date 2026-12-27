@@ -87,8 +87,29 @@ def extract_document(path: Path) -> list[dict]:
     return records
 
 
-def _tables_by_heading(path: Path) -> dict[str, list[tuple[int, list]]]:
-    """Each known table as (page, cells) rows, header first.
+def locate(path: Path, source: dict) -> tuple[float, float, float, float]:
+    """The box (x0, top, x1, bottom) in points of the cell a record's source names, found by the
+    same reading as the extraction; the table's rows on the page when the source names no row."""
+    rows = _tables_by_heading(path).get(source["table"])
+    if rows is None:
+        raise LookupError(f"{path.name} has no table {source['table']}")
+    if "row" not in source:
+        boxes = [box for page, _, row in rows if page == source["page"] for box in row if box]
+    else:
+        column = [COLUMN_IDS.get(text) for text in rows[0][1]].index(source["column"])
+        boxes = [
+            row[column]
+            for number, (page, _, row) in enumerate(rows)
+            if (number, page) == (source["row"], source["page"]) and row[column]
+        ]
+    if not boxes:
+        raise LookupError(f"{path.name} has no such cell")
+    x0, top, x1, bottom = zip(*boxes, strict=True)
+    return min(x0), min(top), max(x1), max(bottom)
+
+
+def _tables_by_heading(path: Path) -> dict[str, list[tuple[int, list, list]]]:
+    """Each known table as (page, cells, cell boxes) rows, header first.
 
     The heading is the nearest text line above a table. A table with no text above it continues
     the previous table onto a new page; a repeated header row there is skipped.
@@ -104,7 +125,10 @@ def _tables_by_heading(path: Path) -> dict[str, list[tuple[int, list]]]:
                 if not any(_inside(line, table.bbox) for table in tables)
             ]
             for table in tables:
-                rows = [(page.page_number, cells) for cells in table.extract()]
+                rows = [
+                    (page.page_number, cells, row.cells)
+                    for cells, row in zip(table.extract(), table.rows, strict=True)
+                ]
                 above = [line for line in lines if line["bottom"] <= table.bbox[1]]
                 if not above:
                     if current is not None:
@@ -125,29 +149,29 @@ def _inside(line: dict, bbox: tuple) -> bool:
     return line["x0"] >= x0 and line["x1"] <= x1 and line["top"] >= top and line["bottom"] <= bottom
 
 
-def _label_table(file: str, name: str, rows: list[tuple[int, list]]) -> list[dict]:
-    (_, header), *data = rows
+def _label_table(file: str, name: str, rows: list[tuple[int, list, list]]) -> list[dict]:
+    (_, header, _), *data = rows
     if len(header) < 2 or header[1] not in COLUMN_IDS:
         raise ValueError(f"{file}: table {name} has no known value column")
     column = COLUMN_IDS[header[1]]
     labels = LABEL_TABLES[name]
     return [
         _record(labels[cells[0]], cells[1], file, page, name, number, column)
-        for number, (page, cells) in enumerate(data, start=1)
+        for number, (page, cells, _) in enumerate(data, start=1)
         if cells[0] in labels
     ]
 
 
-def _row_table(file: str, name: str, rows: list[tuple[int, list]]) -> list[dict]:
+def _row_table(file: str, name: str, rows: list[tuple[int, list, list]]) -> list[dict]:
     """Rows are numbered across pages; each record keeps the page its cell is on."""
-    (_, header), *data = rows
+    (_, header, _), *data = rows
     columns = ROW_TABLES[name]
     index_of = {cell: i for i, cell in enumerate(header) if cell in columns}
     missing = set(columns) - set(index_of)
     if missing:
         raise ValueError(f"{file}: table {name} missing columns {sorted(missing)}")
     records = []
-    for number, (page, cells) in enumerate(data, start=1):
+    for number, (page, cells, _) in enumerate(data, start=1):
         total = name in TOTALS and cells[0] == TOTAL_LABEL
         for header_text, field in [TOTALS[name]] if total else columns.items():
             cell = cells[index_of[header_text]]
