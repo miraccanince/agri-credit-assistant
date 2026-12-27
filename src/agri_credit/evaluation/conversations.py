@@ -202,7 +202,7 @@ def build(truths: dict[str, dict]) -> dict:
 
     c = conversation("unknown-applicant", "hard")
     c.filter("only the hectares ones")
-    c.stop("review pack-99", "unknown applicant")
+    c.stop("review pack-9999", "unknown applicant")
     c.review("review pack-20", "pack-20")
     c.stop("compare with pack-19", "not a switch request")
 

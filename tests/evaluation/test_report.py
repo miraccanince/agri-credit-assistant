@@ -51,7 +51,10 @@ def test_seed_42_extraction_is_scored_per_document_and_in_total(sets, tmp_path):
     assert len(report["extraction"]["documents"]) == 6
     assert report["seed"] == 42
     assert report["commands"][0] == shlex.join(
-        [*UV_RUN, "scripts/generate_packs.py", "--seed", "42", "--out", str(original.parent)]
+        [
+            *(*UV_RUN, "scripts/generate_packs.py", "--seed", "42"),
+            *("--out", str(original.parent), "--count", "20"),
+        ]
     )
 
     text = (tmp_path / "out" / "extraction_report.md").read_text()

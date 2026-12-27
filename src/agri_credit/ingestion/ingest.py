@@ -18,13 +18,19 @@ EXTRACTORS = {
 }
 
 
-def ingest_set(folder: Path, db_path: Path, extractors: dict = EXTRACTORS) -> dict[str, int]:
-    """All packs of `folder` into a new database; counts of ingested and rejected packs.
+def ingest_set(
+    folder: Path,
+    db_path: Path,
+    extractors: dict = EXTRACTORS,
+    packs: set[str] | None = None,
+) -> dict[str, int]:
+    """All packs of `folder`, or only the named ones, into a new database; counts of ingested
+    and rejected packs.
     `extractors` maps each document name to its extractor; evaluation passes altered ones."""
     db = store.create(db_path)
     counts = {"ingested": 0, "rejected": 0}
     for pack_folder in sorted((folder / "packs").iterdir()):
-        if pack_folder.is_dir():
+        if pack_folder.is_dir() and (packs is None or pack_folder.name in packs):
             ingested = ingest_pack(db, pack_folder, extractors)
             counts["ingested" if ingested else "rejected"] += 1
     db.execute("COMMIT")

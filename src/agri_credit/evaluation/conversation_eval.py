@@ -85,8 +85,8 @@ def run(
 
 
 def ingest_blanked(set_folder: Path, db_path: Path, blank: list[dict]) -> None:
-    """Ingest the set with each blanked value extracted as an empty string, so validation
-    rejects it as it would an unreadable value."""
+    """Ingest the packs of `blank` with each blanked value extracted as an empty string, so
+    validation rejects it as it would an unreadable value."""
     truths = {
         p["pack"]: json.loads(
             (set_folder / "packs" / p["pack"] / "ground_truth.json").read_text(encoding="utf-8")
@@ -111,7 +111,7 @@ def ingest_blanked(set_folder: Path, db_path: Path, blank: list[dict]) -> None:
         return extract_blanked
 
     extractors = {name: blanked(extract) for name, extract in ingest.EXTRACTORS.items()}
-    ingest.ingest_set(set_folder, db_path, extractors)
+    ingest.ingest_set(set_folder, db_path, extractors, packs=set(truths))
 
 
 def replay(

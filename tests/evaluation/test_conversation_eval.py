@@ -158,11 +158,12 @@ def test_the_stop_check_compares_the_start_of_the_rendered_reason():
 def test_a_blanked_value_is_rejected_at_ingestion_and_reported_missing(sets, tmp_path):
     original, _ = sets
     db_path = tmp_path / "blanked.sqlite"
-    ingest_blanked(original, db_path, [{"pack": "pack-10", "key": "form.stated_hectares"}])
+    blank = [("pack-10", "form.stated_hectares"), ("pack-11", "form.stated_animals")]
+    ingest_blanked(original, db_path, [{"pack": p, "key": k} for p, k in blank])
     db, bank = read_only(db_path), read_only(original / BANK_RECORDS)
 
     assert [m["field"] for m in read.farm_facts(db, "F-010")["missing"]] == ["stated_hectares"]
-    assert read.farm_facts(db, "F-011")["missing"] == []
+    assert [m["field"] for m in read.farm_facts(db, "F-011")["missing"]] == ["stated_animals"]
     assert read.review(db, bank, "F-010")["completeness"] == "partial"
 
 

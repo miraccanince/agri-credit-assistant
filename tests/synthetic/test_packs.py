@@ -138,3 +138,15 @@ def test_facts_keep_the_true_values(truths):
         assert facts["permit_max_animals"] >= sum(facts["animals"].values())
         bank = {k.split(".")[2] for k in (e["key"] for e in truth["stated"]) if ".loans." in k}
         assert bank == {loan["id"] for loan in facts["loans"]}
+
+
+def test_a_pack_that_cannot_be_removed_stops_the_run(tmp_path):
+    old = pack_folder(tmp_path / f"seed-{SEED}", 21)
+    old.mkdir(parents=True)
+    (old / GROUND_TRUTH).write_text("{}")
+    old.chmod(0o500)  # its files cannot be deleted
+    try:
+        with pytest.raises(PermissionError):
+            write_set(SEED, tmp_path)
+    finally:
+        old.chmod(0o700)

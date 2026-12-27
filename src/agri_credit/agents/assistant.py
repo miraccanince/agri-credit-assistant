@@ -21,6 +21,7 @@ from agri_credit.agents.models import ChatModel
 from agri_credit.tools import read
 
 DEFAULT_MAX_STEPS = 6
+MAX_NAMED_PACKS = 3  # listed when a business name is shared
 SWITCH = re.compile(r"\s*(?:now\s+)?(?:review|switch\s+to)\b\s*", re.IGNORECASE)
 NEGATIONS = {"not", "no", "don't", "without", "except", "instead", "skip"}
 FILTER_NOT_UNDERSTOOD = (
@@ -277,7 +278,10 @@ def binding(message: str, mentions: list[read.Mention], farm: dict | None):
         return "ambiguous applicant: a negation next to an applicant; name one applicant"
     for mention in mentions:
         if len(mention.farms) > 1:
-            packs = " and ".join(a.pack for a in mention.farms)
+            packs = [a.pack for a in mention.farms]
+            if len(packs) > MAX_NAMED_PACKS:
+                packs[MAX_NAMED_PACKS:] = [f"{len(packs) - MAX_NAMED_PACKS} more"]
+            packs = " and ".join([", ".join(packs[:-1]), packs[-1]])
             return f"ambiguous applicant: {mention.text} is the name of {packs}"
 
     switch = SWITCH.match(message)

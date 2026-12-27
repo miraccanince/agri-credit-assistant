@@ -1,5 +1,6 @@
 """One evaluation set: the shared bank and KYC sources plus every pack's documents and truth."""
 
+import shutil
 from pathlib import Path
 
 from agri_credit.synthetic.bank import write_bank_records
@@ -13,10 +14,10 @@ from agri_credit.synthetic.pdf import (
     write_machinery_list,
     write_permit,
 )
-from agri_credit.synthetic.planting import FINDING_COUNTS, plan_set, plant
+from agri_credit.synthetic.planting import BLOCK, plan_set, plant
 
 GROUND_TRUTH = "ground_truth.json"
-PACK_COUNT = len(FINDING_COUNTS)
+FULL_SET = 2000  # packs
 
 
 def set_folder(seed: int, out: Path) -> Path:
@@ -27,9 +28,13 @@ def pack_folder(folder: Path, pack_number: int) -> Path:
     return folder / "packs" / f"pack-{pack_number:02d}"
 
 
-def write_set(seed: int, out: Path) -> Path:
-    """Write the set for `seed` under `out`; the same seed always gives the same bytes."""
-    farms = [generate_farm(seed, number) for number in range(1, PACK_COUNT + 1)]
+def write_set(seed: int, out: Path, count: int = BLOCK) -> Path:
+    """Write `count` packs for `seed` under `out`, replacing the packs of an earlier run. The same
+    seed and count always give the same bytes; the documents, facts and plants of a pack do not
+    depend on the count."""
+    if count < 1 or count % BLOCK:
+        raise ValueError(f"the number of packs must be a positive multiple of {BLOCK}")
+    farms = [generate_farm(seed, number) for number in range(1, count + 1)]
     packs = [
         plant(seed, number, farm, plants)
         for number, (farm, plants) in enumerate(
@@ -37,6 +42,8 @@ def write_set(seed: int, out: Path) -> Path:
         )
     ]
     folder = set_folder(seed, out)
+    if (folder / "packs").exists():
+        shutil.rmtree(folder / "packs")  # an error stops the run: a pack left behind is not in it
     folder.mkdir(parents=True, exist_ok=True)
     # The bank and the register hold the true records, whatever the documents state.
     true_farms = [pack.facts for pack in packs]
