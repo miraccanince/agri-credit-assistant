@@ -22,7 +22,7 @@ def opened(sets, tmp_path_factory):
     db = tmp_path_factory.mktemp("sources") / "packs.sqlite"
     ingest.ingest_set(folder, db)
     ui = Path(__file__).resolve().parents[2] / "ui"
-    return folder, db, TestClient(create_app(lambda: None, Sources(folder, db), ui))
+    return folder, db, TestClient(create_app(None, Sources(folder, db), ui))
 
 
 def view(client, pack, source):
