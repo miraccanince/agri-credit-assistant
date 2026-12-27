@@ -4,7 +4,8 @@ Milestones in order, each with its goal, exit criteria and release tag. Titles m
 
 ```mermaid
 flowchart LR
-    M1[M1 Skeleton] --> M2[M2 Data] --> M3[M3 Extraction] --> M4[M4 Assistant] --> M5[M5 KYC] --> M6[M6 Scans] --> M7[M7 README]
+    M1[M1 Skeleton] --> M2[M2 Data] --> M3[M3 Extraction] --> M4[M4 Assistant] --> M5[M5 KYC] --> M7[M7 README]
+    M7 -.future work.-> M6[M6 Scans]
 ```
 
 ## Release rule
@@ -77,9 +78,9 @@ Exit criteria:
 - The assistant calls the KYC service over A2A and never reads the sanctions list itself.
 - Single-plan workflow against the agent loop, and KYC as a tool against KYC as an agent, measured on the same data; results linked.
 
-## M6 Scans and barn plans
+## M6 Scans and barn plans (future work)
 
-Tag: `v0.6-scans`
+Tag: `v0.6-scans`. Not planned: M7 follows M5.
 
 Goal: OCR for the scanned permit and barn plan extraction at three levels, compared against ground truth.
 
