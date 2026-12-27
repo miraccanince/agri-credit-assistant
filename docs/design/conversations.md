@@ -76,14 +76,29 @@ The assistant was changed after looking at failures on this set, so it is the **
 |---|---|
 | `conversations.json` | tuning set |
 | `questions-1.json` | measured once unseen (71 of 102), a tuning set since then |
-| `questions-2.json` | unseen: written and committed before the work on the failures of set 1 |
+| `questions-2.json` | unseen: written and committed before the work on the failures of set 1, measured once (90 of 102) |
 
 - Every question is written by hand and used once across all sets. The seed picks the packs, never one of the first 20, so the generated set needs at least 80 packs. For a smaller set the question files are not written, and those left from a larger set are deleted.
 - 10 easy conversations (review, filter, a question about the form or the bank), 10 medium (three questions about lists, totals or findings), 12 hard (a question out of scope with an applicant switch, or a value that could not be read).
 - **A set is committed before a model sees it.** Once the assistant is changed in response to its result, it is a tuning set and a new one is needed.
-- A model that knows the expected outcomes passes 99 of the 102 turns, so those can be answered with the tools. The other three are one conversation that starts with a sentence such as "review ... and tell me what does not add up": code reads "not" as a negation and refuses to choose an applicant. It is a fault of the assistant found while writing the set, so the turns stay in and count as failed.
+- A model that knows the expected outcomes passes all 102 turns of both sets, so every question can be answered with the tools. When set 1 was measured it was 99: "review ... and tell me what does not add up" was refused because of "not", which failed the three turns of that conversation.
 
 Limits: the same person wrote the questions and the assistant; switch and filter messages follow the documented grammar; permit maximum and balance sheet value are not asked, because no tool returns them outside a review. An answer that cites more rows than asked still passes, as in the tuning set.
+
+### Result of set 2, unseen
+
+`qwen3:8b-q4_K_M`, code `850aec8`, one run, 9 minutes ([report](https://github.com/miraccanince/agri-credit-assistant/pull/83)): **90 of 102** turns passed (88.2%). Of the 92 turns that called the model, 80 passed. The set 1 column is its unseen result before the change; the questions differ.
+
+| Question | Set 1, before | Set 2, after | What still goes wrong in set 2 |
+|---|---|---|---|
+| Review, also as a free question | 40 / 46 | 42 / 46 | four free questions, such as "Are there discrepancies?" and "Which checks failed?", are declined as out of scope |
+| Filter | 9 / 10 | 10 / 10 | |
+| Value, list, total or loan | 19 / 34 | 26 / 34 | totals: single rows without the total (4); "Tell me the name of the business." and "Who is applying?" are declined (2); other rows than the ones asked for (2) |
+| Out of scope | 2 / 8 | 8 / 8 | |
+| Value that could not be read | 1 / 4 | 4 / 4 | |
+
+- The groups out of scope and unreadable values are small (8 and 4 questions), so a perfect score there says little.
+- The assistant now declines too often instead of too rarely: 6 of the 12 failures are questions it could have answered.
 
 ### Result of set 1, unseen
 
