@@ -1,5 +1,6 @@
 import csv
 import json
+from collections import Counter
 
 import pytest
 
@@ -53,21 +54,21 @@ def test_register_matches_the_facts_and_the_stated_values(tmp_path, farms):
 
 
 @pytest.mark.parametrize("seed", [42, 7, 0])
-def test_sanctions_rows_are_in_the_file_and_near_match_an_owner(tmp_path, seed):
+def test_sanctions_rows_are_in_the_file_and_resemble_an_owner(tmp_path, seed):
     farms = [generate_farm(seed, number) for number in range(1, 21)]
     entries, sanctions = write_sanctions_list(seed, farms, tmp_path)
     with (tmp_path / SANCTIONS_LIST).open(encoding="utf-8", newline="") as file:
         rows = {row["entry_id"]: row for row in csv.DictReader(file)}
 
     listed = [(farm, row) for farm in farms for row in sanctions[farm.farm_id]]
-    assert listed, "at least one near-match"
-    assert any(row["birth_date"] is None for _, row in listed), "at least one without birth date"
     for farm, row in listed:
         in_file = rows[row["entry_id"]]
         assert (in_file["name"], in_file["birth_date"] or None) == (row["name"], row["birth_date"])
         assert row["matches"] in {person.name for person in farm.owners}
-        assert row["name"] != row["matches"]
         assert edit_distance(row["name"], row["matches"]) <= 2
+    planted = Counter((row["same_person"], row["expected"]) for _, row in listed)
+    assert planted[True, "match"] == planted[True, "needs_review"] == 2
+    assert planted[False, "no_match"] >= 2
 
     for farm in farms:
         linked = {row["entry_id"] for row in sanctions[farm.farm_id]}
@@ -79,7 +80,7 @@ def test_sanctions_rows_are_in_the_file_and_near_match_an_owner(tmp_path, seed):
             assert rows[entry["source"]["row"]][entry["source"]["column"]] == entry["value"]
 
 
-def test_every_near_match_is_listed_for_every_farm_with_that_person(tmp_path, farms):
+def test_every_planted_entry_is_listed_for_every_farm_with_that_person(tmp_path, farms):
     _, sanctions = write_sanctions_list(42, farms, tmp_path)
     listed = {(row["entry_id"], farm_id) for farm_id, rows in sanctions.items() for row in rows}
     for rows in sanctions.values():
@@ -105,3 +106,28 @@ def test_same_seed_writes_identical_bytes(tmp_path, farms, name):
         write_company_register(farms, tmp_path / folder)
         write_sanctions_list(42, farms, tmp_path / folder)
     assert (tmp_path / "first" / name).read_bytes() == (tmp_path / "second" / name).read_bytes()
+
+
+def test_the_expected_outcome_follows_the_birth_dates(tmp_path):
+    farms = [generate_farm(42, number) for number in range(1, 1001)]
+    _, sanctions = write_sanctions_list(42, farms, tmp_path)
+    births = {(f.farm_id, p.name): p.birth_date for f in farms for p in f.owners}
+    listed = [(births[farm, row["matches"]], row) for farm in sanctions for row in sanctions[farm]]
+
+    assert len({row["entry_id"] for _, row in listed}) == 10, "one per 100 farms"
+    assert any(not row["same_person"] and row["expected"] == "needs_review" for _, row in listed)
+    for birth_date, row in listed:
+        same_parts = sum(
+            a == b
+            for a, b in zip(
+                birth_date.split("-"), (row["birth_date"] or "--").split("-"), strict=True
+            )
+        )
+        if row["birth_date"] is None:
+            assert row["expected"] == "needs_review"
+        elif row["same_person"]:
+            assert row["expected"] == ("match" if same_parts == 3 else "needs_review")
+            swapped = sorted(birth_date.split("-")) == sorted(row["birth_date"].split("-"))
+            assert same_parts >= 2 or swapped
+        else:
+            assert row["expected"] == "no_match" and same_parts < 3

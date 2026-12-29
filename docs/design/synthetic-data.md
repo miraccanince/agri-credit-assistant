@@ -23,7 +23,7 @@ One run writes one set. Applicant documents are per pack; bank and KYC sources a
 data/generated/seed-<seed>/
   bank_records.sqlite        transactions and existing loans, all farms
   company_register.json      owners and directors, all farms
-  sanctions_list.csv         fictional names, near-matches, missing birth dates
+  sanctions_list.csv         fictional names, some like an applicant's, missing birth dates
   packs/pack-01/ … pack-2000/
     application_form.pdf     requested amount, stated hectares, stated animals, declared loans
     permit.pdf               maximum animals
@@ -103,11 +103,11 @@ The boundary values (0.50 ha, exactly 1 %, total equal to maximum) appear at lea
   - `difference` is absolute, in the unit of the values. For `permit` it is register total minus maximum.
   - `machinery`: `tolerance` is 1 % of the balance sheet value, as a two-decimal string.
   - `undisclosed_loan`: `compared` is the bank loan id key, `difference` the number of bank loan ids missing from the form (1), `tolerance` 0. A second loan needed for the clean match is part of `facts` and the bank records.
-- `kyc`: the farm's owners and directors, and the sanctions list rows that are near-matches of them (`matches` names the person; `birth_date` is null when the list has none). A row is listed for every farm with a person of that name.
+- `kyc`: the farm's owners and directors, and the [planted list entries](#sanctions-list) with their names. `matches` names the person, `birth_date` is null when the list has none, `same_person` tells whether the entry is about this person, and `expected` is the outcome the check should give. A row is listed for every farm with a person of that name.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "seed": 42,
   "pack_id": "pack-07",
   "farm_id": "F-007",
@@ -138,13 +138,31 @@ The boundary values (0.50 ha, exactly 1 %, total equal to maximum) appear at lea
   ],
   "kyc": {
     "people": ["Hana Verlin"],
-    "sanctions_rows": [{"entry_id": "SL-0014", "name": "Hanna Verlinn", "birth_date": null,
-                        "matches": "Hana Verlin", "reason": "near_match"}]
+    "sanctions_rows": [{"entry_id": "SL-0014", "name": "Hana Verllin", "birth_date": null,
+                        "matches": "Hana Verlin", "same_person": true,
+                        "expected": "needs_review"}]
   }
 }
 ```
 
 Hectares and other decimals are strings, so JSON never rounds them.
+
+## Sanctions list
+
+500 unrelated entries, whose names are far from every applicant's, and one planted entry per 100 farms (at least six). The planted entries take these cases in turn:
+
+| Listed name | Listed birth date | About the applicant's person | Expected |
+|---|---|---|---|
+| same | same | yes | `match` |
+| misspelled | same | yes | `match` |
+| misspelled | none | yes | `needs_review` |
+| misspelled | day and month swapped, or another year | yes | `needs_review` |
+| same | year, month and day differ | no | `no_match` |
+| misspelled | year, month and day differ | no | `no_match` |
+
+- Misspelled means one letter of the surname doubled or two neighbours swapped.
+- **Namesakes:** the generator has 192 full names, so about 15 of the 2,991 people in the full set share each name. A planted entry is therefore also listed for the target's namesakes, with `same_person` false and expected `no_match`, or `needs_review` when the entry has no birth date.
+- With 2,000 applications, 20 entries are planted; 299 people have a name like one of them and 66 are expected to need a person's attention (`match` or `needs_review`).
 
 ## Determinism
 
