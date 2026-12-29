@@ -77,6 +77,13 @@ def test_bank_loans_render_as_values_with_sqlite_sources(stores):
         ("review pack-10, not pack-11", "names more than one applicant"),
         ("don't switch to pack-11", "a negation next to an applicant"),
         ("skip pack-11", "a negation next to an applicant"),
+        ("review pack-10? no, skip this applicant", "a negation next to an applicant"),
+        ("review pack-10. Actually, do not", "a negation next to an applicant"),
+        ("review pack-10, no wait, I don\u2019t want that one", "a negation next to an applicant"),
+        ("review pack-10, never mind", "a negation next to an applicant"),
+        ("switch to pack-10? cancel that", "a negation next to an applicant"),
+        ("review pack-10, I do not trust it, skip it", "a negation next to an applicant"),
+        ("don't trust pack-10", "a negation next to an applicant"),
         ("compare with pack-11", "not a switch request"),
         ("now review Unknown Farm", "name one applicant after review"),
         ("review Oakridge Agri Ltd", "Oakridge Agri Ltd is the name of pack-05 and pack-20"),
@@ -97,7 +104,7 @@ def test_an_unclear_applicant_is_refused_before_the_model_or_any_tool(stores, me
     "message",
     ["review pack-10 and tell me what does not add up", "review F-010, I don't trust the numbers"],
 )
-def test_a_negation_after_the_named_applicant_does_not_refuse_the_review(stores, message):
+def test_doubt_about_the_documents_does_not_refuse_the_review(stores, message):
     db, _, bank = stores
     state, _ = chat(db, bank, [REVIEW, {"intent": "findings", "refs": FINDINGS_10}], message)
     assert state["answer"].startswith(PACK_10) and state["turn"]["intent"] == "findings"

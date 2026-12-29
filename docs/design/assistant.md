@@ -103,7 +103,7 @@ A **switch request** is a message that starts, after an optional "now", with `re
 |---|---|---|
 | a pack or farm id pattern that is not stored, anywhere | refused: unknown | |
 | mentions of two or more farms ("review pack-10, not pack-11") | refused: ambiguous | |
-| a mention and a negation word (`not`, `no`, `don't`, `without`, `except`, `instead`, `skip`), unless the message is a switch request whose target starts with the mention ("review pack-10 and tell me what does not add up") | refused: ambiguous | |
+| a mention and a negation word (`not`, `no`, `don't`, `without`, `except`, `instead`, `skip`, `cancel`, `never`, `nevermind`, `forget`), also after the target ("review pack-10? no, skip this applicant") | refused: ambiguous | |
 | a business name shared by several farms | refused: ambiguous, the answer lists their pack labels | |
 | a switch request whose target does not start with a mention ("now review Unknown Farm") | refused: unknown | |
 | a switch request whose target starts with a mention of one farm | bind it; if it differs from the bound farm, start a new result set | `switch` |
@@ -112,6 +112,7 @@ A **switch request** is a message that starts, after an optional "now", with `re
 | no farm bound | refused: no applicant | |
 | no mention, or a mention of the bound farm only | keep the bound applicant | `question` |
 
+- One exception to the negation row: after "review <applicant>" or "switch to <applicant>", `not` or `don't` directly before `add up`, `match`, `make sense` or `trust` is doubt about the documents, as in "review pack-10 and tell me what does not add up". Any other negation in the message still refuses it.
 - A refused switch ends the turn at once with `cannot_answer` (unknown or ambiguous applicant). The model is not called, no tool runs, and nothing about the previously bound farm is read or answered in that turn. The binding stays as it was.
 - The rule is deliberately strict and fails closed: a message that might be a switch but is not clearly one, or that names a target code cannot resolve, is refused and the user is asked to name one applicant, rather than guessed. A message that starts with "review" is therefore always a switch request, so asking for the same farm's review again is "review pack-10", a `switch` turn that runs `review` again.
 - Every model tool runs for `farm.farm_id`. A call for another farm cannot be expressed, and validation rule 3 refuses one that tries. Bank rows are read for the bound farm id only, as in [the data boundary](extraction.md#data-boundary).
@@ -242,7 +243,7 @@ Same model, settings and machine, one run each ([reports](https://github.com/mir
 
 - The first version was worse on some turns that passed before: it declined free questions such as "Did you find any inconsistencies?" and answered "switch to <applicant>" with values. The final version changes only the prompt.
 - Still worse than before on set 1: "Did you find any inconsistencies?" and "Do the documents agree with each other?" passed at first and are now declined. "And the total area in the parcel list?" now gets the single parcels without the total.
-- The assistant was not changed after the run on set 2. Failures there: [result of set 2](conversations.md#result-of-set-2-unseen).
+- After the run on set 2 only the negation row of [farm binding](#farm-binding) became stricter, after a review. All 237 messages of the three sets bind the same applicant as in the measured version (`850aec8`), and the model's input is unchanged, so they were not run again. Failures there: [result of set 2](conversations.md#result-of-set-2-unseen).
 
 ## Traces
 
