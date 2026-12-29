@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from agri_credit.agents.assistant import ask, build
-from agri_credit.agents.models import ACTION_SCHEMA, FakeModel, OllamaModel, model_from_env
+from agri_credit.agents.models import FakeModel, OllamaModel, model_from_env
 from agri_credit.agents.render import source_text
 from agri_credit.ingestion.ingest import ingest_set
 from agri_credit.ingestion.store import read_only
@@ -107,12 +107,12 @@ def test_the_ollama_model_posts_one_structured_chat_request():
     server = HTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.handle_request, daemon=True).start()
     model = OllamaModel("local-model", f"http://127.0.0.1:{server.server_port}/")
-    assert model.next_action({"turn": 1}) == '{"tool": "review", "params": {}}'
+    assert model.next_action({"turn": 1}, {"type": "object"}) == '{"tool": "review", "params": {}}'
     server.server_close()
 
     path, body = received[0]
     assert path == "/api/chat"
-    assert body["model"] == "local-model" and body["format"] == ACTION_SCHEMA
+    assert body["model"] == "local-model" and body["format"] == {"type": "object"}
     assert body["stream"] is False
     assert [m["role"] for m in body["messages"]] == ["system", "user"]
     assert json.loads(body["messages"][1]["content"]) == {"turn": 1}
@@ -120,7 +120,7 @@ def test_the_ollama_model_posts_one_structured_chat_request():
 
 def test_an_unreachable_ollama_is_a_clear_error():
     with pytest.raises(RuntimeError, match="not reachable"):
-        OllamaModel("m", "http://127.0.0.1:9", timeout=2).next_action({"turn": 1})
+        OllamaModel("m", "http://127.0.0.1:9", timeout=2).next_action({"turn": 1}, {})
 
 
 def real_model(environ) -> OllamaModel:
