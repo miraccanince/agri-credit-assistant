@@ -103,7 +103,7 @@ A **switch request** is a message that starts, after an optional "now", with `re
 |---|---|---|
 | a pack or farm id pattern that is not stored, anywhere | refused: unknown | |
 | mentions of two or more farms ("review pack-10, not pack-11") | refused: ambiguous | |
-| a mention and a negation word (`not`, `no`, `don't`, `without`, `except`, `instead`, `skip`) | refused: ambiguous | |
+| a mention and a negation word (`not`, `no`, `don't`, `without`, `except`, `instead`, `skip`, `cancel`, `never`, `nevermind`, `forget`), also after the target ("review pack-10? no, skip this applicant") | refused: ambiguous | |
 | a business name shared by several farms | refused: ambiguous, the answer lists their pack labels | |
 | a switch request whose target does not start with a mention ("now review Unknown Farm") | refused: unknown | |
 | a switch request whose target starts with a mention of one farm | bind it; if it differs from the bound farm, start a new result set | `switch` |
@@ -112,6 +112,7 @@ A **switch request** is a message that starts, after an optional "now", with `re
 | no farm bound | refused: no applicant | |
 | no mention, or a mention of the bound farm only | keep the bound applicant | `question` |
 
+- One exception to the negation row: after "review <applicant>" or "switch to <applicant>", `not` or `don't` directly before `add up`, `match`, `make sense` or `trust` is doubt about the documents, as in "review pack-10 and tell me what does not add up". Any other negation in the message still refuses it.
 - A refused switch ends the turn at once with `cannot_answer` (unknown or ambiguous applicant). The model is not called, no tool runs, and nothing about the previously bound farm is read or answered in that turn. The binding stays as it was.
 - The rule is deliberately strict and fails closed: a message that might be a switch but is not clearly one, or that names a target code cannot resolve, is refused and the user is asked to name one applicant, rather than guessed. A message that starts with "review" is therefore always a switch request, so asking for the same farm's review again is "review pack-10", a `switch` turn that runs `review` again.
 - Every model tool runs for `farm.farm_id`. A call for another farm cannot be expressed, and validation rule 3 refuses one that tries. Bank rows are read for the bound farm id only, as in [the data boundary](extraction.md#data-boundary).
@@ -169,12 +170,13 @@ Free model wording is deferred to after the conversation dataset has a wording c
 
 ```python
 class ChatModel(Protocol):
-    def next_action(self, context: dict) -> str: ...  # one JSON action
+    def next_action(self, context: dict, allowed: dict) -> str: ...  # one JSON action
 ```
 
-- `context` holds the latest user message, the tool catalogue, the bound applicant, the rows returned this turn and the last refusal reason. The model returns one JSON action; code parses and validates it.
+- `context` holds the latest user message, the tool catalogue, the bound applicant, the rows returned this turn (reference, kind and data; their sources stay with the code) and the last refusal reason. The model returns one JSON action; code parses and validates it.
+- `allowed` is the JSON schema of the actions that are valid now ([allowed actions](#allowed-actions)).
 - **Fake model:** replays a script file of actions, a list per turn (`FAKE_MODEL_SCRIPT`). Running out of script is an error. It tests the loop, validation and rendering, not answer quality.
-- **Ollama:** one `POST /api/chat` per action with `format` set to the action JSON schema (structured output), `stream` and thinking off, temperature 0, a fixed system prompt and the context as JSON (`agents/models.py`). Model and host from config. Called through the standard library (`urllib`), so no client dependency.
+- **Ollama:** one `POST /api/chat` per action with `format` set to `allowed` (structured output), `stream` and thinking off, temperature 0, a fixed system prompt and the context as JSON (`agents/models.py`). Model and host from config. Called through the standard library (`urllib`), so no client dependency.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -183,6 +185,20 @@ class ChatModel(Protocol):
 | `OLLAMA_MODEL` | none | Ollama model name; required with `ollama`, never hardcoded |
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server |
 | `MAX_STEPS` | `6` | tool steps per turn |
+
+### Allowed actions
+
+`steps.allowed_actions` builds the schema for each model call from the turn, so a model with structured output cannot propose an unknown tool, a wrong parameter or a reference it does not have. Validation stays as it is and decides.
+
+| Turn so far | The model can choose |
+|---|---|
+| no tool ran | any tool with its exact parameters, or `cannot_answer` |
+| rows returned, nothing missing | the same, or `values` with one or more of those rows |
+| a value is missing | any tool, or `cannot_answer` |
+| a tool ran and an action was refused | an answer only |
+| `review` ran | `findings` with exactly its references, or `no_findings`, whichever the review allows; or `cannot_answer` |
+
+A tool that already ran stays in the schema: without it the model calls every other tool instead of answering (see below). The refusal of the repeat then leaves only answers.
 
 ## Repeated tool calls
 
@@ -204,6 +220,30 @@ Same set, settings and machine, one run each ([reports](https://github.com/mirac
 - **The changes were chosen by looking at failures on this same set**, and other wordings were tried on four of its questions first. 30 of 33 is therefore not an estimate for new questions.
 - Tried and dropped: not offering a tool again after it ran (the model called every other tool instead), and showing the model the list of tools that ran (it then answered "no findings" on a review with findings, which code refused).
 - `qwen3:4b-q4_K_M` was not run again.
+
+## Weak questions
+
+[Question set 1](conversations.md#question-sets) showed three weak groups. What the model proposed on the failed turns, and the change for each:
+
+| Group | What the model proposed | Change |
+|---|---|---|
+| Question out of scope | a review, then its findings: the prompt said to run a tool first | the prompt describes when to decline without a tool |
+| Single value or total | a repeated tool or a wrong parameter twice, which ends the turn; single rows instead of the total | the allowed actions above; the prompt says what each tool and entity returns |
+| Value that could not be read | a repeated tool, or a similar value from another document | no `values` answer while a value is missing; the prompt names the form values as "stated" |
+
+"review ... what does not add up" is now a review ([farm binding](#farm-binding)).
+
+Same model, settings and machine, one run each ([reports](https://github.com/miraccanince/agri-credit-assistant/pull/83)):
+
+| Set | Before | First version | Final version |
+|---|---|---|---|
+| `conversations.json`, tuning | 30 / 33 | 31 / 33 | 33 / 33 |
+| `questions-1.json`, tuning | 71 / 102 | 80 / 102 | 95 / 102 |
+| `questions-2.json`, unseen | not run | not run | **90 / 102** |
+
+- The first version was worse on some turns that passed before: it declined free questions such as "Did you find any inconsistencies?" and answered "switch to <applicant>" with values. The final version changes only the prompt.
+- Still worse than before on set 1: "Did you find any inconsistencies?" and "Do the documents agree with each other?" passed at first and are now declined. "And the total area in the parcel list?" now gets the single parcels without the total.
+- After the run on set 2 only the negation row of [farm binding](#farm-binding) became stricter, after a review. All 237 messages of the three sets bind the same applicant as in the measured version (`850aec8`), and the model's input is unchanged, so they were not run again. Failures there: [result of set 2](conversations.md#result-of-set-2-unseen).
 
 ## Traces
 

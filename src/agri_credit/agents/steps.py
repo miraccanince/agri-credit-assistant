@@ -19,6 +19,54 @@ BOUND = "the applicant is bound by the conversation"
 BINDING_PARAMS = {"farm_id", "farm", "pack", "applicant", "business_name"}
 
 
+def allowed_actions(turn: dict) -> dict:
+    """The JSON schema for the next action of a model with structured output, so that it can only
+    propose a known tool or cite rows it has. `step_refusal` and `answer_refusal` still decide.
+
+    A tool that already ran stays in the schema: a model that wants to repeat it has what it
+    needs, and without the choice it calls every other tool instead. The refusal of the repeat
+    then leaves only answers."""
+    review, missing, refs = turn["review"], turn["missing"], turn["fresh"]
+    if review is not None:
+        intent = "findings" if review["refs"] or review["completeness"] != "complete" else None
+        return _any_of(
+            _answer(intent or "no_findings", {"const": review["refs"]}), _answer("cannot_answer")
+        )
+    actions = []
+    if not (turn["ran"] and turn["refusals"]):
+        actions = [
+            _object(tool={"const": tool}, params=_object(**params))
+            for tool, schema in CATALOGUE.items()
+            for params in _params(schema)
+        ]
+    if refs and not missing:
+        some = {"type": "array", "items": {"enum": refs}, "minItems": 1}
+        actions.insert(0, _answer("values", some))
+    return _any_of(*actions, _answer("cannot_answer"))
+
+
+def _params(schema: dict) -> list[dict]:
+    """Every combination of the closed parameters of a tool; at most one parameter exists."""
+    return [{name: {"const": v}} for name, values in schema.items() for v in values] or [{}]
+
+
+def _answer(intent: str, refs: dict | None = None) -> dict:
+    return _object(intent={"const": intent}, refs=refs or {"const": []})
+
+
+def _object(**properties: dict) -> dict:
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
+
+
+def _any_of(*schemas: dict) -> dict:
+    return {"anyOf": list(schemas)}
+
+
 def parse(proposal: str) -> tuple[str, dict] | None:
     """`("tool", action)` or `("answer", action)`, or None when it is neither."""
     try:

@@ -24,6 +24,9 @@ DEFAULT_MAX_STEPS = 6
 MAX_NAMED_PACKS = 3  # listed when a business name is shared
 SWITCH = re.compile(r"\s*(?:now\s+)?(?:review|switch\s+to)\b\s*", re.IGNORECASE)
 NEGATIONS = {"not", "no", "don't", "without", "except", "instead", "skip"}
+NEGATIONS |= {"cancel", "never", "nevermind", "forget"}
+# Doubt about the documents, not about the applicant: "tell me what does not add up".
+DOUBT = re.compile(r"\b(?:not|don't) (?:add up|match|make sense|trust)\b")
 FILTER_NOT_UNDERSTOOD = (
     "filter not understood: write only <finding type>, <file> or a bound such as under 8"
 )
@@ -94,13 +97,17 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
             "tools": steps.CATALOGUE,
             "intents": steps.MODEL_INTENTS,
             "applicant": state["farm"],
-            "rows": [r for r in state["result_set"]["rows"] if r["ref"] in fresh],
+            "rows": [
+                {k: row[k] for k in ("ref", "kind", "data")}  # sources stay with the code
+                for row in state["result_set"]["rows"]
+                if row["ref"] in fresh
+            ],
             "missing": turn["missing"],
             "steps": turn["steps"],
             "review": _review_context(turn["review"]),
             "refusal": turn["refusals"][-1] if turn["refusals"] else None,
         }
-        return {"proposal": model.next_action(context)}
+        return {"proposal": model.next_action(context, steps.allowed_actions(turn))}
 
     def validate(state: State) -> dict:
         turn = dict(state["turn"])
@@ -273,8 +280,11 @@ def binding(message: str, mentions: list[read.Mention], farm: dict | None):
     single = {m.farms[0].farm_id for m in mentions if len(m.farms) == 1}
     if len(single) > 1:
         return "ambiguous applicant: the message names more than one applicant"
-    words = set(re.findall(r"[a-z']+", message.lower()))
-    if mentions and words & NEGATIONS:
+    switch = SWITCH.match(message)
+    text = message.lower().replace("\u2019", "'")
+    if switch and mentions and mentions[0].start == switch.end():
+        text = DOUBT.sub("", text)
+    if mentions and set(re.findall(r"[a-z']+", text)) & NEGATIONS:
         return "ambiguous applicant: a negation next to an applicant; name one applicant"
     for mention in mentions:
         if len(mention.farms) > 1:
@@ -284,7 +294,6 @@ def binding(message: str, mentions: list[read.Mention], farm: dict | None):
             packs = " and ".join([", ".join(packs[:-1]), packs[-1]])
             return f"ambiguous applicant: {mention.text} is the name of {packs}"
 
-    switch = SWITCH.match(message)
     if switch:
         target = next((m for m in mentions if m.start == switch.end()), None)
         if target is None:

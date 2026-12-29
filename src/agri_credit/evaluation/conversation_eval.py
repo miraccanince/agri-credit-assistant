@@ -36,10 +36,10 @@ class TimedModel:
         self.model = model
         self.calls: list[float] = []
 
-    def next_action(self, context: dict) -> str:
+    def next_action(self, context: dict, allowed: dict) -> str:
         start = time.perf_counter()
         try:
-            return self.model.next_action(context)
+            return self.model.next_action(context, allowed)
         finally:
             self.calls.append(time.perf_counter() - start)
 
