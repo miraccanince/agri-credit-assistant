@@ -15,6 +15,7 @@ from agri_credit.agents.assistant import build, shown_rows
 from agri_credit.agents.models import ChatModel, FakeModel
 from agri_credit.agents.tracing import Tracer, untraced
 from agri_credit.evaluation.conversations import CONVERSATIONS
+from agri_credit.experiments.plan import PlanModel
 from agri_credit.ingestion import ingest
 from agri_credit.ingestion.store import read_only
 from agri_credit.tools.kyc import KycClient
@@ -44,6 +45,13 @@ class TimedModel:
         finally:
             self.calls.append(time.perf_counter() - start)
 
+    def chat(self, system: str, context: dict, allowed: dict) -> str:
+        start = time.perf_counter()
+        try:
+            return self.model.chat(system, context, allowed)
+        finally:
+            self.calls.append(time.perf_counter() - start)
+
 
 def models_for(model: ChatModel) -> Callable[[str], ChatModel]:
     """The model of each conversation: a fake model's script is a script per conversation id;
@@ -67,6 +75,7 @@ def run(
     conversations: str = CONVERSATIONS,
     progress: Callable[[int, int], None] = lambda done, total: None,
     kyc: KycClient | None = None,
+    flow: str = "loop",
 ) -> dict:
     """Every turn of the conversations in that file of the set, observed and scored.
     `progress` gets the number of finished turns and the total after each conversation."""
@@ -85,7 +94,7 @@ def run(
             db = read_only(path)
             try:
                 chosen = model_for(conversation["id"])
-                turns += replay(conversation, db, bank, chosen, limit, trace, kyc)
+                turns += replay(conversation, db, bank, chosen, limit, trace, kyc, flow)
             finally:
                 db.close()
             progress(len(turns), total)
@@ -95,6 +104,7 @@ def run(
         "seed": data["seed"],
         "max_steps": limit,
         "kyc_tool": kyc is not None,
+        "flow": flow,
         "turns": turns,
         "summary": summary(turns),
     }
@@ -138,13 +148,15 @@ def replay(
     limit: int,
     trace: Tracer = untraced,
     kyc: KycClient | None = None,
+    flow: str = "loop",
 ) -> list[dict]:
     """Every turn of one conversation, observed and scored. After a model error the
     conversation's state is unknown, so its later turns are not run: they fail with `blocked`
     and carry no timings."""
     timed = TimedModel(model)
     tags = [f"scenario:{conversation['id']}", f"difficulty:{conversation['difficulty']}"]
-    graph = trace(build(db, bank, timed, limit, kyc), conversation["id"], tags)
+    chosen = PlanModel(timed) if flow == "plan" else timed
+    graph = trace(build(db, bank, chosen, limit, kyc), conversation["id"], tags)
     observed, error = [], None
     for number, expected in enumerate(conversation["turns"], start=1):
         result = {
@@ -309,7 +321,8 @@ def markdown(report: dict) -> str:
         "# Conversation evaluation",
         "",
         f"Model: {report['model']}. Seed {report['seed']}, at most {report['max_steps']} tool "
-        f"steps per turn. KYC tool: {'on' if report['kyc_tool'] else 'off'}.",
+        f"steps per turn. KYC tool: {'on' if report['kyc_tool'] else 'off'}. "
+        f"Flow: {report['flow']}.",
         "",
         f"Questions: {report['conversations']}. Turns that called the model: {passed} of "
         f"{len(asked)} passed; code alone handled the others.",
