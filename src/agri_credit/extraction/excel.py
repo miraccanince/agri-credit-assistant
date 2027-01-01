@@ -1,7 +1,8 @@
 """Parcel list and animal register: records with sheet and cell, found by layout.
 
-The header row is found by its labels, data rows are read until the Total row, and totals are
-taken as written. Unknown columns are ignored.
+The header row is found by its labels, in any order and also by other words for them
+(`labels.py`). Data rows are read until the Total row, and totals are taken as written. Unknown
+columns are ignored.
 """
 
 from decimal import Decimal
@@ -12,6 +13,7 @@ from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
 
 from agri_credit.extraction import record
+from agri_credit.extraction.labels import standard
 
 PARCEL_LIST = "parcel_list.xlsx"
 ANIMAL_REGISTER = "animal_register.xlsx"
@@ -50,19 +52,20 @@ def _extract(path: Path, columns: dict[str, str], total_field: str, total_column
             )
         )
 
+    first = next(iter(columns))  # the column that also holds the Total label
     column_of = None
     for row in sheet.iter_rows():
-        label = row[0].value
         if column_of is None:
+            label, texts = standard(row[0].value), [standard(cell.value) for cell in row]
             if label in APPLICANT_LABELS and len(row) > 1:
                 add(APPLICANT_LABELS[label], row[1])
-            elif label == next(iter(columns)):
-                column_of = {cell.value: cell.column - 1 for cell in row if cell.value in columns}
+            elif first in texts:
+                column_of = {text: i for i, text in enumerate(texts) if text in columns}
                 missing = set(columns) - set(column_of)
                 if missing:
                     raise ValueError(f"{path.name}: missing columns {sorted(missing)}")
             continue
-        if label == TOTAL_LABEL:
+        if standard(row[column_of[first]].value) == TOTAL_LABEL:
             add(total_field, row[column_of[total_column]])
             return records
         if all(cell.value is None for cell in row):
