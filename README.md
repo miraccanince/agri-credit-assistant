@@ -50,6 +50,17 @@ Measured on all 2,000 packs ([reports](https://github.com/miraccanince/agri-cred
 
 A ratio with no data is reported as undefined. Each report lists the seed and the commands that produced it.
 
+## KYC check
+
+```sh
+uv run --locked python scripts/check_kyc.py --set data/generated/seed-42 --db results/packs.sqlite --out results/kyc.json
+uv run --locked python scripts/evaluate_kyc.py --set data/generated/seed-42 --results results/kyc.json --out results/seed-42
+```
+
+The first command looks up the people behind each ingested application in the company register and compares them with the sanctions list. Fixed rules give each person `match`, `needs_review` or `no_match`, with the reason and the source of every entry; doubtful cases go to a person, and nothing is decided about the loan. Rules: [KYC check](docs/design/kyc.md). The second command scores the result against the ground truth.
+
+Measured on all 2,000 applications ([report](https://github.com/miraccanince/agri-credit-assistant/pull/84)): 2,990 of 2,991 people have the expected outcome, nobody who should be noticed is missed, and there is one false alarm. The generator makes the spelling variants, so this does not show how the rules do on a real list.
+
 ## Conversation set
 
 ```sh

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from agri_credit.synthetic.facts import Farm
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def ground_truth(farm: Farm, seed: int, pack_number: int) -> dict:
