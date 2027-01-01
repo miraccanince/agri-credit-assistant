@@ -25,7 +25,9 @@ const TOOLS = {
   review: "Compared the documents",
   bank_loans: "Read the bank loans",
   farm_facts: "Read the application form",
+  kyc_check: "Asked the KYC service",
 };
+const OUTCOMES = { match: "On the sanctions list", needs_review: "Needs review", no_match: "No match" };
 const LOANS = "What bank loans does this farm have?";
 const TOPICS = { hectares: "hectares", machinery: "machinery", animal_count: "animal", permit: "permit", undisclosed_loan: "loan" };
 
@@ -82,6 +84,19 @@ function loanCard({ data, sources }) {
   return make("section", "card", list);
 }
 
+// The register and the sanctions list belong to the KYC service, so those sources are text: only
+// the service can open them.
+function personCard({ data, sources }) {
+  const who = [data.role, data.birth_date && `born ${data.birth_date}`].filter(Boolean).join(", ");
+  const list = make("dl");
+  for (const { entry_id, name, birth_date, reason } of data.entries) {
+    list.append(make("dt", "", `${entry_id}: ${name}, ${birth_date || "no birth date"}`), make("dd", "", reason));
+  }
+  const reason = data.entries.length ? [] : [make("p", "", data.reason)];
+  return make("section", "card", make("h4", "", `${OUTCOMES[data.outcome]}: ${data.name || "unknown applicant"}`),
+    make("p", "limits", who), ...reason, list, make("p", "limits", sources.map(sourceText).join("; ")));
+}
+
 // Stored values share one card: they are a list of facts, not separate findings.
 function valuesCard(rows) {
   const list = make("dl");
@@ -107,6 +122,12 @@ function lead({ intent, rows, completeness, stop_reason, filter, missing, applic
       ? `I found ${count(rows.length, "bank loan")} for ${name}.`
       : `This is what I found for ${name}.`;
   }
+  if (intent === "kyc") {
+    const open = rows.filter(row => row.data.outcome !== "no_match").length;
+    return open
+      ? `The KYC check of ${name} has ${count(open, "point")} for a person to look at.`
+      : `The KYC check of ${name} found nobody on the sanctions list.`;
+  }
   if (intent === "filtered") return `Showing ${rows.length} of ${filter.of}: ${words(filter.text)}.`;
   if (intent === "no_match") return `The previous result has no ${words(filter.text)}.`;
   if (intent === "nothing_to_filter") return "There is nothing to filter yet. Start with a review.";
@@ -124,7 +145,7 @@ function stepText(step) {
   if (step.kind === "refused") return "A step the model proposed was refused";
   if (step.kind === "filter") return `Filtered the previous result: ${step.rows} of ${step.of}`;
   const name = step.tool === "list_values" ? `Read the ${words(step.params.entity)}` : TOOLS[step.tool] || words(step.tool);
-  return `${name}: ${count(step.rows, step.tool === "review" ? "issue" : "row")}`;
+  return `${name}: ${count(step.rows, step.tool === "review" ? "issue" : step.tool === "kyc_check" ? "result" : "row")}`;
 }
 
 function answerCard(answer, steps) {
@@ -135,6 +156,7 @@ function answerCard(answer, steps) {
   for (const row of answer.rows) {
     if (row.kind === "finding") root.append(findingCard(row));
     if (row.kind === "loan") root.append(loanCard(row));
+    if (row.kind === "person") root.append(personCard(row));
   }
   for (const { check, reason } of answer.skipped) {
     root.append(make("p", "note", `Not checked: ${words(check)} (${reason})`));

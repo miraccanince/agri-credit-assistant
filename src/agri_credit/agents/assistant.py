@@ -19,6 +19,7 @@ from langgraph.graph import END, START, StateGraph
 from agri_credit.agents import filters, render, steps
 from agri_credit.agents.models import ChatModel
 from agri_credit.tools import read
+from agri_credit.tools.kyc import KycClient, kyc_check
 
 DEFAULT_MAX_STEPS = 6
 MAX_NAMED_PACKS = 3  # listed when a business name is shared
@@ -50,10 +51,18 @@ def max_steps(environ=os.environ) -> int:
     return int(value)
 
 
-def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, limit: int):
+def build(
+    db: sqlite3.Connection,
+    bank: sqlite3.Connection,
+    model: ChatModel,
+    limit: int,
+    kyc: KycClient | None = None,
+):
     """The compiled graph over one set's packs database and bank records, at most `limit`
     tool steps per turn. An in-memory checkpointer keeps each conversation's state between
-    turns, keyed by conversation id (see `ask`)."""
+    turns, keyed by conversation id (see `ask`). Without `kyc` the model has no KYC tool."""
+    catalogue = steps.KYC_CATALOGUE if kyc else steps.CATALOGUE
+    intents = steps.KYC_INTENTS if kyc else steps.MODEL_INTENTS
 
     def resolve(state: State) -> dict:
         message, farm = state["messages"][-1], state.get("farm")
@@ -65,6 +74,7 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
             "refusals": [],
             "fresh": [],
             "review": None,
+            "kyc": None,
             "missing": [],
             "filtered": None,
             "intent": None,
@@ -94,8 +104,8 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
         context = {
             "turn": turn["number"],
             "message": state["messages"][-1],
-            "tools": steps.CATALOGUE,
-            "intents": steps.MODEL_INTENTS,
+            "tools": catalogue,
+            "intents": intents,
             "applicant": state["farm"],
             "rows": [
                 {k: row[k] for k in ("ref", "kind", "data")}  # sources stay with the code
@@ -107,7 +117,7 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
             "review": _review_context(turn["review"]),
             "refusal": turn["refusals"][-1] if turn["refusals"] else None,
         }
-        return {"proposal": model.next_action(context, steps.allowed_actions(turn))}
+        return {"proposal": model.next_action(context, steps.allowed_actions(turn, catalogue))}
 
     def validate(state: State) -> dict:
         turn = dict(state["turn"])
@@ -115,7 +125,8 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
         if parsed is None:
             reason = "not an action"
         elif parsed[0] == "tool":
-            reason = steps.step_refusal(parsed[1], state.get("farm") is not None, turn["ran"])
+            bound = state.get("farm") is not None
+            reason = steps.step_refusal(parsed[1], bound, turn["ran"], catalogue)
             if reason is None and turn["steps"] >= limit:
                 return {"turn": {**turn, "stop_reason": f"step limit of {limit} tool steps"}}
         else:
@@ -141,6 +152,8 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
                 return read.review(db, bank, farm_id)
             if tool == "bank_loans":
                 return read.bank_loans(bank, farm_id)
+            if tool == "kyc_check":
+                return kyc_check(db, kyc, farm_id)
             if tool == "farm_facts":
                 return read.farm_facts(db, farm_id)
             return read.list_values(db, farm_id, params["entity"])
@@ -158,6 +171,9 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
         turn["missing"] = [*turn["missing"], *result.get("missing", [])]
         turn["steps"] += 1
         turn["ran"] = [*turn["ran"], step]
+        if "unavailable" in result:  # no result to filter later, and nothing the model can add
+            turn["stop_reason"] = f"the KYC service gave no result: {result['unavailable']}"
+            return {"turn": turn}
         result_set["tool_turn"] = turn["number"]
         if tool == "review":
             review = {
@@ -168,6 +184,8 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
             }
             turn["review"] = review
             result_set["review"] = review
+        if tool == "kyc_check":
+            turn["kyc"] = {"refs": refs, "outcome": result["outcome"]}
         return {"turn": turn, "result_set": result_set}
 
     def filter_rows(state: State) -> dict:
@@ -196,7 +214,7 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
         else:
             rows = {r["ref"]: r for r in state["result_set"]["rows"]}
             cited = [rows[ref] for ref in turn["answer"]["refs"]]
-            text = render.answer(farm, turn["intent"], cited, turn["review"])
+            text = render.answer(farm, turn["intent"], cited, turn["review"], turn["kyc"])
         return {"answer": text, "turn": turn}
 
     def after_resolve(state: State) -> str:
@@ -210,6 +228,9 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
         if turn["stop_reason"] or turn["intent"]:
             return "render"
         return "run_tool" if "step" in turn else "propose"
+
+    def after_tool(state: State) -> str:
+        return "render" if state["turn"]["stop_reason"] else "propose"
 
     graph = StateGraph(State)
     for name, node in [
@@ -226,7 +247,7 @@ def build(db: sqlite3.Connection, bank: sqlite3.Connection, model: ChatModel, li
     graph.add_edge("filter", "render")
     graph.add_edge("propose", "validate")
     graph.add_conditional_edges("validate", after_validate, ["render", "run_tool", "propose"])
-    graph.add_edge("run_tool", "propose")
+    graph.add_conditional_edges("run_tool", after_tool, ["render", "propose"])
     graph.add_edge("render", END)
     compiled = graph.compile(checkpointer=InMemorySaver())
     return compiled.with_config(recursion_limit=_recursion_limit(limit))
@@ -242,7 +263,7 @@ def shown_rows(state: dict) -> list[dict]:
     turn = state["turn"]
     if turn["filtered"]:
         refs = turn["filtered"]["refs"]
-    elif turn["intent"] in ("findings", "values"):
+    elif turn["intent"] in ("findings", "values", "kyc"):
         refs = turn["answer"]["refs"]
     else:
         return []

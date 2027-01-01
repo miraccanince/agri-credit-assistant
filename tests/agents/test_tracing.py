@@ -78,4 +78,6 @@ def test_a_turn_is_one_trace_with_a_span_per_step_and_tool_call(stores):
         *["resolve", "propose", "validate", "run_tool", "propose", "validate", "render"],
         *["resolve", "filter", "render"],
     ]
-    assert [name for name, parent, _ in recorder.runs if parent == "run_tool"] == ["review"]
+    assert [name for name, parent, _ in recorder.runs if parent == "run_tool"] == [
+        *["review", "after_tool"]
+    ]
