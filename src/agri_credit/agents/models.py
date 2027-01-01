@@ -13,6 +13,11 @@ class ChatModel(Protocol):
     def next_action(self, context: dict, allowed: dict) -> str: ...
 
 
+class PromptModel(Protocol):
+    # one JSON reply to `context` that fits the schema `allowed`, under a given system prompt
+    def chat(self, system: str, context: dict, allowed: dict) -> str: ...
+
+
 class FakeModel:
     """Replays a script: a list per turn of actions, each a JSON object or a raw string.
 
@@ -91,11 +96,15 @@ class OllamaModel:
         self.model, self.host, self.timeout = model, host.rstrip("/"), timeout
 
     def next_action(self, context: dict, allowed: dict) -> str:
-        prompt = KYC_SYSTEM_PROMPT if "kyc_check" in context.get("tools", ()) else SYSTEM_PROMPT
+        kyc = "kyc_check" in context.get("tools", ())
+        return self.chat(KYC_SYSTEM_PROMPT if kyc else SYSTEM_PROMPT, context, allowed)
+
+    def chat(self, system: str, context: dict, allowed: dict) -> str:
+        """One structured reply to `context` under another system prompt."""
         body = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": prompt},
+                {"role": "system", "content": system},
                 {"role": "user", "content": json.dumps(context)},
             ],
             "format": allowed,
