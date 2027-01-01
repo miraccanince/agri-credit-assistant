@@ -57,6 +57,7 @@ Extraction returns a list of records per document, without interpretation:
   - ids and names: strings.
 - Totals are extracted as written, never recomputed.
 - Extraction follows the layout (headers, data rows until the Total row, tables by heading text), not fixed cells or table indexes.
+- Columns are found by their header, in any order. Other words for a known heading, column or label are listed in `src/agri_credit/extraction/labels.py`. A document with a heading that is not listed is rejected, never guessed.
 - A PDF table that continues on a later page keeps one row numbering: `row` counts data rows across pages, and `page` is the page the cell is on.
 
 ## SQLite schema
@@ -157,3 +158,18 @@ Reported per document type and in total:
 - Numbers are reported as computed, with the commands and seed that produced them.
 - A ratio with a zero denominator is undefined: `null` in JSON, "undefined" in Markdown, never 0 or 100 %.
 - The documents come from one template per type. A high extraction score says nothing about other layouts, and the report states this.
+
+## Other document layouts
+
+The same 200 packs in each [template](synthetic-data.md#templates), seed 42: 10,896 values and 360 planted findings per template ([reports](PRLINK)).
+
+| Template | Values correct, before the change | After | Findings found, after |
+|---|---|---|---|
+| standard | 10,896 | 10,896 | 360 |
+| relabelled | 0 | 10,896 | 360 |
+| reordered | 0 | 10,896 | 360 |
+| two-pages | 10,896 | 10,896 | 360 |
+
+- Before the change the two failing templates were rejected as a whole. No wrong value was read.
+- No false alarm in any run.
+- The other words were added with the template in view, so the relabelled result shows that one list entry per word is enough. It does not show that documents with words nobody listed can be read: those are rejected.
