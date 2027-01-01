@@ -24,13 +24,25 @@ DEFAULT_TIMEOUT = 30.0  # seconds for the whole request
 Outcome = Literal["match", "needs_review", "no_match"]
 
 
+# Typed, because A2A data does not keep the order of keys and the sources are shown as text.
+class EntrySource(BaseModel):
+    file: str
+    row: str
+
+
+class PersonSource(BaseModel):
+    file: str
+    record: str
+    field: str
+
+
 class Entry(BaseModel):
     entry_id: str
     name: str
     birth_date: str
     outcome: Outcome
     reason: str
-    source: dict
+    source: EntrySource
 
 
 class Person(BaseModel):
@@ -39,7 +51,7 @@ class Person(BaseModel):
     role: str
     outcome: Outcome
     reason: str
-    source: dict
+    source: PersonSource
     entries: list[Entry]
 
 
@@ -123,7 +135,9 @@ def kyc_check(db: sqlite3.Connection, client: KycClient, farm_id: str) -> dict:
                 **person.model_dump(include={"name", "birth_date", "role", "outcome", "reason"}),
                 "entries": [entry.model_dump(exclude={"source"}) for entry in person.entries],
             },
-            "sources": [person.source, *(entry.source for entry in person.entries)],
+            "sources": [
+                s.model_dump() for s in (person.source, *(e.source for e in person.entries))
+            ],
         }
         for person in result.people
     ]
