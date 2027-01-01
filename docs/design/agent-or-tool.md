@@ -1,6 +1,6 @@
 # Agent or tool: two experiments
 
-Is a model worth its cost in two places where a simpler option exists? Both comparisons use the same questions or people for both options. Raw reports: [pull request]().
+Is a model worth its cost in two places where a simpler option exists? Both comparisons use the same questions or people for both options. Raw reports: [pull request](https://github.com/miraccanince/agri-credit-assistant/pull/89).
 
 | | |
 |---|---|
