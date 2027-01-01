@@ -1,7 +1,7 @@
 # Self-hosted Langfuse for local traces, reduced from the official compose file
 # (https://langfuse.com/self-hosting/deployment/docker-compose): no AI gateway, only the web port
 # published and only on this machine, secrets required from .env, memory capped at 5.25 GiB in total.
-# Setup: README.md (Traces).
+# Setup: docs/usage.md (Traces).
 name: agri-credit
 
 services:
@@ -20,9 +20,9 @@ services:
         condition: service_healthy
     environment: &langfuse-env
       NEXTAUTH_URL: http://localhost:3000
-      DATABASE_URL: postgresql://postgres:${LANGFUSE_SERVICES_PASSWORD:?see README.md, Traces}@postgres:5432/postgres
-      SALT: ${LANGFUSE_SALT:?see README.md, Traces}
-      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?see README.md, Traces}
+      DATABASE_URL: postgresql://postgres:${LANGFUSE_SERVICES_PASSWORD:?see docs/usage.md, Traces}@postgres:5432/postgres
+      SALT: ${LANGFUSE_SALT:?see docs/usage.md, Traces}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?see docs/usage.md, Traces}
       TELEMETRY_ENABLED: "false"
       CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
       CLICKHOUSE_URL: http://clickhouse:8123
@@ -49,13 +49,13 @@ services:
       - 127.0.0.1:3000:3000
     environment:
       <<: *langfuse-env
-      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?see README.md, Traces}
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?see docs/usage.md, Traces}
       LANGFUSE_INIT_ORG_ID: agri-credit
       LANGFUSE_INIT_PROJECT_ID: agri-credit
-      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?see README.md, Traces}
-      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?see README.md, Traces}
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?see docs/usage.md, Traces}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?see docs/usage.md, Traces}
       LANGFUSE_INIT_USER_EMAIL: admin@example.com
-      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_UI_PASSWORD:?see README.md, Traces}
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_UI_PASSWORD:?see docs/usage.md, Traces}
 
   clickhouse:
     image: docker.io/clickhouse/clickhouse-server:26.3.62.3
