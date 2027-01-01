@@ -4,8 +4,9 @@ Contract for the KYC rules: the people behind an applicant are looked up in the 
 
 ```mermaid
 flowchart LR
-    A[application: register id, business name] --> R[company register]
-    R --> P[each person: name, birth date]
+    A[application: register id, business name] --> R{same business in the company register?}
+    R -- no --> I[needs_review: nobody is checked]
+    R -- yes --> P[each person: name, birth date]
     P --> N{similar name on the list?}
     N -- no --> C[no_match]
     N -- yes --> D{birth dates}
@@ -34,7 +35,8 @@ flowchart LR
 | otherwise different | `no_match`, and the entry stays visible with its reason |
 
 - A person's outcome is that of the most serious entry. All similar entries are returned with their own outcome, reason and source.
-- An applicant's outcome is that of the most serious person. A register id that is missing or unknown, another business name in the register, or a record without people is a `register_problem` and gives at least `needs_review`.
+- An applicant's outcome is that of the most serious person.
+- People are checked only when the register id and the business name point to the same record. A `register_problem` gives `needs_review` with an empty `people`: the id is missing or unknown, the business name is unreadable or differs from the register, or the record names nobody. On a name conflict the people behind the record may belong to another business, so they and any hits are withheld until a person resolves who the applicant is.
 - The country on the list is shown but not used: the register has no nationality.
 
 Not covered: initials, extra or missing middle names, other scripts, nicknames, and two slips in one word. Such a name gives `no_match`.
