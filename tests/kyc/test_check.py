@@ -78,18 +78,23 @@ def test_an_applicant_gets_one_outcome_per_person_with_the_register_entry():
 
 
 @pytest.mark.parametrize(
-    ("register_id", "name", "people", "problem"),
+    ("register_id", "name", "problem"),
     [
-        (None, "Brookfield Farm Ltd", 0, "the register id could not be read from the application"),
-        ("CR-9999", "Brookfield Farm Ltd", 0, "CR-9999 is not in the company register"),
-        ("CR-0007", "Oakridge Agri Ltd", 1, "the register has CR-0007 as Brookfield Farm Ltd"),
-        ("CR-0007", None, 1, "the register has CR-0007 as Brookfield Farm Ltd"),
+        (None, "Brookfield Farm Ltd", "the register id could not be read from the application"),
+        ("CR-9999", "Brookfield Farm Ltd", "CR-9999 is not in the company register"),
+        ("CR-0007", "Oakridge Agri Ltd", "the register has CR-0007 as Brookfield Farm Ltd"),
+        ("CR-0007", None, "the register has CR-0007 as Brookfield Farm Ltd"),
     ],
 )
-def test_a_register_problem_needs_review(register_id, name, people, problem):
-    result = check_applicant(register_id, name, REGISTER, [])
-    assert result["register_problem"] == problem
-    assert result["outcome"] == "needs_review" and len(result["people"]) == people
+def test_an_unconfirmed_applicant_needs_review_without_people_or_hits(register_id, name, problem):
+    result = check_applicant(register_id, name, REGISTER, [entry("Hana Verlin", "1971-04-02")])
+    assert result == {
+        "register_id": register_id,
+        "business_name": name,
+        "register_problem": problem,
+        "outcome": "needs_review",
+        "people": [],
+    }
 
 
 def test_a_register_record_without_people_needs_review():

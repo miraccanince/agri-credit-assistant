@@ -33,16 +33,17 @@ def check_applicant(
     sanctions: list[dict],
 ) -> dict:
     """One outcome per person the register names for the applicant. The id and name are the ones
-    read from the application; None when they could not be read."""
+    read from the application; None when they could not be read. Nobody is checked unless both
+    point to the same register record, so a hit is never attributed to another business."""
     record = register.get(register_id)
     people = []
     if register_id is None:
         problem = "the register id could not be read from the application"
     elif record is None:
         problem = f"{register_id} is not in the company register"
+    elif _words(record["name"]) != _words(business_name or ""):
+        problem = f"the register has {register_id} as {record['name']}"
     else:
-        same = _words(record["name"]) == _words(business_name or "")
-        problem = None if same else f"the register has {register_id} as {record['name']}"
         people = [
             {
                 **person,
@@ -55,8 +56,7 @@ def check_applicant(
             }
             for index, person in enumerate(record["people"])
         ]
-        if not people:
-            problem = problem or f"the register names nobody for {register_id}"
+        problem = None if people else f"the register names nobody for {register_id}"
     outcomes = [person["outcome"] for person in people] + [NEEDS_REVIEW] * bool(problem)
     return {
         "register_id": register_id,
