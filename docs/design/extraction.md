@@ -161,7 +161,7 @@ Reported per document type and in total:
 
 ## Other document layouts
 
-The same 200 packs in each [template](synthetic-data.md#templates), seed 42: 10,896 values and 360 planted findings per template ([reports](PRLINK)).
+The same 200 packs in each [template](synthetic-data.md#templates), seed 42: 10,896 values and 360 planted findings per template ([reports](https://github.com/miraccanince/agri-credit-assistant/pull/86)).
 
 | Template | Values correct, before the change | After | Findings found, after |
 |---|---|---|---|
