@@ -23,12 +23,21 @@ def row_lines(row: dict) -> list[str]:
         )
     elif row["kind"] == "loan":
         line = f"{row['ref']} bank loan " + ", ".join(f"{k} {v}" for k, v in data.items())
+    elif row["kind"] == "person":
+        who = ", ".join(str(v) for v in (data["role"], data["birth_date"]) if v)
+        line = f"{row['ref']} {data['name']} ({who}): {data['outcome']}; {data['reason']}"
     else:
         line = f"{row['ref']} {data['entity']}.{data['field']} {data['key']}: {data['value']}"
     return [f"- {line}", *(f"  source: {source_text(s)}" for s in row["sources"])]
 
 
-def answer(farm: dict | None, intent: str, rows: list[dict], review: dict | None) -> str:
+def answer(
+    farm: dict | None,
+    intent: str,
+    rows: list[dict],
+    review: dict | None,
+    kyc: dict | None = None,
+) -> str:
     lines = [header(farm)]
     if intent == "no_findings":
         name, farm_id = farm["business_name"], farm["farm_id"]
@@ -39,6 +48,10 @@ def answer(farm: dict | None, intent: str, rows: list[dict], review: dict | None
             lines += row_lines(row)
         for skipped in review["skipped"]:
             lines.append(f"- not checked: {skipped['check']} ({skipped['reason']})")
+    elif intent == "kyc":
+        lines.append(f"KYC check: {kyc['outcome']}. A person decides what it means.")
+        for row in rows:
+            lines += row_lines(row)
     elif intent == "values":
         for row in rows:
             lines += row_lines(row)
