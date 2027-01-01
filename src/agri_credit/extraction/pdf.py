@@ -1,8 +1,9 @@
 """The four pack PDFs: records with page, table, row and column, found by layout.
 
 Tables are found by the heading line above them, not by index; a table that runs onto the next
-page is followed there. Label tables (a label and a value per row) give one record per known
-label; row tables give one record per known column and row, until a Total row.
+page is followed there. Columns are found by their header, in any order, and other words for a
+known text are read as that text (`labels.py`). Label tables (a label and a value per row) give one
+record per known label; row tables give one record per known column and row, until a Total row.
 Unknown labels and columns are ignored. Values are taken as written.
 """
 
@@ -13,6 +14,7 @@ import pdfplumber
 from pdfplumber.utils.exceptions import PdfminerException
 
 from agri_credit.extraction import record
+from agri_credit.extraction.labels import standard
 
 APPLICATION_FORM = "application_form.pdf"
 PERMIT = "permit.pdf"
@@ -56,6 +58,8 @@ ROW_TABLES = {
 }
 TOTALS = {"machinery": ("Value (EUR)", "total_eur")}
 TOTAL_LABEL = "Total"
+VALUE_COLUMNS = ("Value", "Value (EUR)")
+LABEL_COLUMNS = ("Field", "Item")  # of a label table; the other known column holds the value
 INTEGER_FIELDS = {
     "requested_amount_eur",
     "stated_animals",
@@ -129,18 +133,19 @@ def _tables_by_heading(path: Path) -> dict[str, list[tuple[int, list, list]]]:
                     (page.page_number, cells, row.cells)
                     for cells, row in zip(table.extract(), table.rows, strict=True)
                 ]
+                header = [standard(text) for text in rows[0][1]]
                 above = [line for line in lines if line["bottom"] <= table.bbox[1]]
                 if not above:
                     if current is not None:
-                        header = found[current][0][1]
-                        found[current] += rows[1:] if rows[0][1] == header else rows
+                        repeated = header == found[current][0][1]
+                        found[current] += rows[1:] if repeated else rows
                     continue
                 heading = max(above, key=lambda line: line["bottom"])["text"]
-                current = HEADINGS.get(heading)
+                current = HEADINGS.get(standard(heading))
                 if current in found:
                     current = None  # only the first table with a heading is read
                 elif current is not None:
-                    found[current] = rows
+                    found[current] = [(page.page_number, header, rows[0][2]), *rows[1:]]
     return found
 
 
@@ -151,14 +156,18 @@ def _inside(line: dict, bbox: tuple) -> bool:
 
 def _label_table(file: str, name: str, rows: list[tuple[int, list, list]]) -> list[dict]:
     (_, header, _), *data = rows
-    if len(header) < 2 or header[1] not in COLUMN_IDS:
+    label_at = next((i for i, text in enumerate(header) if text in LABEL_COLUMNS), None)
+    value_at = next((i for i, text in enumerate(header) if text in VALUE_COLUMNS), None)
+    if label_at is None or value_at is None:
         raise ValueError(f"{file}: table {name} has no known value column")
-    column = COLUMN_IDS[header[1]]
+    column = COLUMN_IDS[header[value_at]]
     labels = LABEL_TABLES[name]
     return [
-        _record(labels[cells[0]], cells[1], file, page, name, number, column)
+        _record(
+            labels[standard(cells[label_at])], cells[value_at], file, page, name, number, column
+        )
         for number, (page, cells, _) in enumerate(data, start=1)
-        if cells[0] in labels
+        if standard(cells[label_at]) in labels
     ]
 
 
@@ -170,9 +179,10 @@ def _row_table(file: str, name: str, rows: list[tuple[int, list, list]]) -> list
     missing = set(columns) - set(index_of)
     if missing:
         raise ValueError(f"{file}: table {name} missing columns {sorted(missing)}")
+    label_at = index_of[next(iter(columns))]
     records = []
     for number, (page, cells, _) in enumerate(data, start=1):
-        total = name in TOTALS and cells[0] == TOTAL_LABEL
+        total = name in TOTALS and standard(cells[label_at]) == TOTAL_LABEL
         for header_text, field in [TOTALS[name]] if total else columns.items():
             cell = cells[index_of[header_text]]
             records.append(_record(field, cell, file, page, name, number, COLUMN_IDS[header_text]))
