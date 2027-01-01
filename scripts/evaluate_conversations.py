@@ -1,12 +1,12 @@
 """Replay the conversation set through the assistant and score each turn (conversation evaluation).
 
-Usage: evaluate_conversations.py --set DIR --db PATH --out DIR [--questions FILE]
+Usage: evaluate_conversations.py --set DIR --db PATH --out DIR [--questions FILE] [--flow plan]
 
 Reads DIR/conversations.json, or the question set in DIR named by --questions (all written by
 generate_conversations.py), PATH (written by ingest_packs.py) and DIR/bank_records.sqlite. The
 model comes from ASSISTANT_MODEL as in chat.py; with `fake`, FAKE_MODEL_SCRIPT holds one script per
-conversation id. TRACING=langfuse records each turn; KYC_URL adds the KYC
-tool. Writes conversation_report.json and
+conversation id. TRACING=langfuse records each turn; KYC_URL adds the KYC tool. `--flow plan` runs
+the single-plan workflow (docs/design/agent-or-tool.md). Writes conversation_report.json and
 conversation_report.md to the --out folder.
 """
 
@@ -41,6 +41,7 @@ def main(argv: list[str] | None = None) -> dict:
     parser.add_argument("--db", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--questions", choices=[CONVERSATIONS, *SETS], default=CONVERSATIONS)
+    parser.add_argument("--flow", choices=["loop", "plan"], default="loop")
     args = parser.parse_args(argv)
     questions = args.questions
     if not (args.set_folder / questions).is_file():
@@ -50,7 +51,18 @@ def main(argv: list[str] | None = None) -> dict:
     model, limit, trace = model_from_env(), max_steps(), tracer_from_env()
     kyc = kyc_from_env(traceparent=current_traceparent)
     bank = args.set_folder / BANK_RECORDS
-    report = run(args.set_folder, args.db, bank, model, limit, trace, questions, show_progress, kyc)
+    report = run(
+        args.set_folder,
+        args.db,
+        bank,
+        model,
+        limit,
+        trace,
+        questions,
+        show_progress,
+        kyc,
+        args.flow,
+    )
     report = {"model": model_name(), **report}
     for path in write(report, args.out):
         print(path)
