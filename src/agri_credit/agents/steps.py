@@ -38,15 +38,20 @@ def allowed_actions(turn: dict, catalogue: dict = CATALOGUE) -> dict:
         return _any_of(_answer("kyc", {"const": turn["kyc"]["refs"]}), _answer("cannot_answer"))
     actions = []
     if not (turn["ran"] and turn["refusals"]):
-        actions = [
-            _object(tool={"const": tool}, params=_object(**params))
-            for tool, schema in catalogue.items()
-            for params in _params(schema)
-        ]
+        actions = tool_steps(catalogue)
     if refs and not missing:
         some = {"type": "array", "items": {"enum": refs}, "minItems": 1}
         actions.insert(0, _answer("values", some))
     return _any_of(*actions, _answer("cannot_answer"))
+
+
+def tool_steps(catalogue: dict) -> list[dict]:
+    """The JSON schema of every tool step of the catalogue, one per parameter value."""
+    return [
+        _object(tool={"const": tool}, params=_object(**params))
+        for tool, schema in catalogue.items()
+        for params in _params(schema)
+    ]
 
 
 def _params(schema: dict) -> list[dict]:
