@@ -18,7 +18,7 @@ flowchart LR
 ## Boundary
 
 - **Input:** the register id and the business name as extracted from the application, nothing else from it.
-- **Own sources:** `company_register.json` and `sanctions_list.csv`. No other component reads them; the assistant never sees the list. The KYC service (next issue) puts this check behind A2A.
+- **Own sources:** `company_register.json` and `sanctions_list.csv`. No other component reads them; the assistant never sees the list. The [service](#service) puts this check behind A2A.
 - Ground truth is read only by the [scoring](#scoring).
 
 ## Rules
@@ -55,6 +55,31 @@ Not covered: initials, extra or missing middle names, other scripts, nicknames, 
 ```
 
 An application that ingestion rejected is not in the database and is not checked.
+
+## Service
+
+```mermaid
+flowchart LR
+    subgraph assistant process
+        Q[question about owners or sanctions] --> T[kyc_check tool]
+    end
+    subgraph KYC process
+        S[A2A agent] --> C[check] --> D[(register, sanctions list)]
+    end
+    T -- register id, business name --> S
+    S -- outcomes with reasons and sources --> T
+```
+
+`scripts/serve_kyc.py` runs the check as an [A2A](https://a2a-protocol.org) agent in its own process (`src/agri_credit/kyc/service.py`). Only this process opens the register and the sanctions list. The assistant's side is `src/agri_credit/tools/kyc.py`.
+
+- **Request:** one A2A message with one data part, exactly `register_id` and `business_name`, each text or null. Anything else is refused before the check runs.
+- **Answer:** one message with the result object of the check, as in [output](#output) without `pack` and `farm_id`. The assistant validates it; an answer with another shape or an unknown outcome counts as no answer.
+- **What crosses the boundary:** the people of this applicant and the list entries with a similar name. The list itself never does.
+- **Failure:** when the service is down, fails, answers something else or takes longer than `KYC_TIMEOUT` seconds in total, the turn ends with "the KYC service gave no result" and the reason. A failure is never shown as `no_match`. The next question works as usual.
+- **Trace:** the message metadata carries the W3C `traceparent` of the assistant's span. With tracing on in both processes, the service adds its span `kyc-service` under `kyc_check`, so one trace shows both.
+- No login, `127.0.0.1` by default: synthetic data and one local user.
+
+**Dependencies:** `a2a-sdk` (protocol, server routes and client), `httpx` (its HTTP client, for the time limit) and `opentelemetry-api` (reads the current span; already installed by `langfuse`).
 
 ## Scoring
 

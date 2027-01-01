@@ -306,7 +306,14 @@ def test_after_a_review_without_rows_the_model_sees_the_review(stores, store, co
 
 def allowed(**turn):
     """The tools and the answers (intent -> refs schema) a model may propose."""
-    turn = {"ran": [], "refusals": [], "fresh": [], "missing": [], "review": None, **turn}
+    turn = {
+        "ran": [],
+        "refusals": [],
+        "fresh": [],
+        "missing": [],
+        "review": None,
+        "kyc": None,
+    } | turn
     tools, answers = [], {}
     for action in steps.allowed_actions(turn)["anyOf"]:
         properties = action["properties"]
@@ -315,6 +322,12 @@ def allowed(**turn):
         else:
             answers[properties["intent"]["const"]] = properties["refs"]
     return set(tools), answers
+
+
+def test_after_a_kyc_check_the_model_may_only_show_all_of_it_or_decline():
+    refs = ["s1.r1", "s1.r2"]
+    tools, answers = allowed(fresh=refs, kyc={"refs": refs, "outcome": "no_match"})
+    assert tools == set() and answers == {"kyc": {"const": refs}, "cannot_answer": {"const": []}}
 
 
 def test_before_a_tool_ran_the_model_may_run_any_tool_or_decline():

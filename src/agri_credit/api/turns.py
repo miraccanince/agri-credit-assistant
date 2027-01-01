@@ -15,6 +15,7 @@ from agri_credit.agents.assistant import build, shown_rows
 from agri_credit.agents.filters import describe
 from agri_credit.agents.models import ChatModel
 from agri_credit.agents.tracing import Tracer
+from agri_credit.tools.kyc import KycClient
 
 # opens the packs and the bank records
 OpenStores = Callable[[], tuple[sqlite3.Connection, sqlite3.Connection]]
@@ -27,15 +28,22 @@ class Turns:
     Each conversation has its own graph and its own copy of the model, so a fake model's script
     starts at the beginning for every conversation."""
 
-    def __init__(self, open_stores: OpenStores, model: ChatModel, limit: int, trace: Tracer):
+    def __init__(
+        self,
+        open_stores: OpenStores,
+        model: ChatModel,
+        limit: int,
+        trace: Tracer,
+        kyc: KycClient | None = None,
+    ):
         self._thread = ThreadPoolExecutor(max_workers=1)
         self._stores = self._thread.submit(open_stores).result()
-        self._model, self._limit, self._trace = model, limit, trace
+        self._model, self._limit, self._trace, self._kyc = model, limit, trace, kyc
         self._graphs: dict[str, object] = {}
 
     def _graph(self, conversation: str):
         if conversation not in self._graphs:
-            graph = build(*self._stores, copy.deepcopy(self._model), self._limit)
+            graph = build(*self._stores, copy.deepcopy(self._model), self._limit, self._kyc)
             self._graphs[conversation] = self._trace(graph, conversation)
         return self._graphs[conversation]
 

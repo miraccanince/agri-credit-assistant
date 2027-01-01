@@ -1,7 +1,7 @@
 # agri-credit-assistant
 
 Plan: [docs/roadmap.md](docs/roadmap.md).
-Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md), [conversation set](docs/design/conversations.md), [API](docs/design/api.md), [web chat](docs/design/web-chat.md), [model choice](docs/design/model-choice.md).
+Design: [synthetic data](docs/design/synthetic-data.md), [extraction, ingestion and scoring](docs/design/extraction.md), [assistant](docs/design/assistant.md), [conversation set](docs/design/conversations.md), [API](docs/design/api.md), [web chat](docs/design/web-chat.md), [KYC check](docs/design/kyc.md), [model choice](docs/design/model-choice.md).
 
 ## Setup
 
@@ -61,6 +61,14 @@ The first command looks up the people behind each ingested application in the co
 
 Measured on all 2,000 applications ([report](https://github.com/miraccanince/agri-credit-assistant/pull/84)): 2,990 of 2,991 people have the expected outcome, nobody who should be noticed is missed, and there is one false alarm. The generator makes the spelling variants, so this does not show how the rules do on a real list.
 
+To let the assistant use the check, run it as a separate service and give the assistant its address:
+
+```sh
+uv run --locked python scripts/serve_kyc.py --set data/generated/seed-42
+```
+
+Then add `KYC_URL=http://127.0.0.1:8001` to a chat, server or conversation evaluation command and ask, for example, "Is anyone behind this farm on a sanctions list?". The two processes talk over [A2A](https://a2a-protocol.org); the assistant never opens the register or the sanctions list. If the service is down, the assistant says so and still answers other questions ([service](docs/design/kyc.md#service)).
+
 ## Conversation set
 
 ```sh
@@ -102,6 +110,8 @@ Settings are read from the environment; `.env.example` lists them with their def
 | `OLLAMA_MODEL` | none | Ollama model name; required with `ollama`. Measured choice: `qwen3:8b-q4_K_M` ([model choice](docs/design/model-choice.md)) |
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server |
 | `MAX_STEPS` | `6` | tool steps per user turn, a positive integer; a further step ends the turn with "cannot answer" |
+| `KYC_URL` | none | address of the [KYC service](#kyc-check); without it the assistant has no KYC tool |
+| `KYC_TIMEOUT` | `30` | seconds to wait for the KYC service, a positive number |
 | `TRACING` | `off` | `off` or `langfuse` ([traces](#traces)) |
 | `LANGFUSE_BASE_URL` | `http://localhost:3000` | Langfuse server |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | none | project keys; required with `langfuse` |
@@ -126,7 +136,7 @@ Optional. With Docker running, a self-hosted [Langfuse](https://langfuse.com/sel
    ```
 
 2. Start the services with `docker compose up -d`, then wait until `curl http://localhost:3000/api/public/health` answers.
-3. Add `TRACING=langfuse` and `--env-file .env` to a chat, server or evaluation command:
+3. Add `TRACING=langfuse` and `--env-file .env` to a chat, server, KYC service or evaluation command:
 
    ```sh
    TRACING=langfuse ASSISTANT_MODEL=ollama OLLAMA_MODEL=qwen3:8b-q4_K_M \

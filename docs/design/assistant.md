@@ -43,7 +43,7 @@ Set by code only, except `proposal`. The model sees the latest user message, the
 | `farm` | bound applicant: `farm_id`, `pack`, `business_name`; null until resolved |
 | `result_set` | current set: `id` (`s1`, `s2`, ...), `farm_id`, `rows` by reference (each with the `turn` that produced it), `review` (the last review's finding refs, completeness and turn, or null) |
 | `next_set` | counter for result set ids, never reused within a conversation |
-| `turn` | this turn only: its number, `kind` (`switch`, `filter` or `question`, from the resolve node), `steps` taken, `ran` (the tool steps that ran), `refusals` with reasons, `fresh` (refs returned by tools this turn), `review` (this turn's review, or null), `missing` (missing entries returned this turn), `intent` (the accepted answer intent), `filtered` (the parsed predicate and matching refs on a filter turn, or null), `stop_reason` (after render: the reason a `cannot_answer` answer shows) |
+| `turn` | this turn only: its number, `kind` (`switch`, `filter` or `question`, from the resolve node), `steps` taken, `ran` (the tool steps that ran), `refusals` with reasons, `fresh` (refs returned by tools this turn), `review` (this turn's review, or null), `kyc` (this turn's KYC check: refs and outcome, or null), `missing` (missing entries returned this turn), `intent` (the accepted answer intent), `filtered` (the parsed predicate and matching refs on a filter turn, or null), `stop_reason` (after render: the reason a `cannot_answer` answer shows) |
 | `proposal` | the model's last action, before validation |
 | `answer` | the rendered text of the turn |
 
@@ -56,7 +56,7 @@ A **row** is one fact with its sources:
              {"file": "parcel_list.xlsx", "sheet": "Parcels", "cell": "B8"}]}
 ```
 
-`kind` is `applicant`, `value`, `loan` or `finding`. Sources use the [extraction locator format](extraction.md#extracted-record), and the SQLite locator for bank rows.
+`kind` is `value`, `loan`, `finding` or `person`. Sources use the [extraction locator format](extraction.md#extracted-record), and the SQLite locator for bank rows.
 
 ## Tools
 
@@ -69,6 +69,7 @@ Read-only, deterministic, over `packs.sqlite` and the set's `bank_records.sqlite
 | `list_values` | `entity`: `parcels`, `animals`, `machinery_items`, `declared_loans` or `totals` | one row per stored value |
 | `bank_loans` | none | the bank loans of the bound farm id only |
 | `review` | none | the rule findings for the farm, as `run_rules.py` gives them, and the completeness |
+| `kyc_check` (only with a [KYC service](kyc.md#service)) | none | one `person` row per owner or director with the outcome and reason, or one for the applicant when the register does not confirm it |
 | `filter_results` (code only) | a parsed predicate | refs of current result set rows that match; adds no rows |
 
 - **Review completeness:** `complete` when all five checks ran. `partial` otherwise, with each skipped check and its reason: a value not stored (rejected or not extracted) or incomplete loan declarations ([findings](extraction.md#findings)). A complete review with no findings and a partial review with no findings are different results.
@@ -142,7 +143,10 @@ On a `switch` or `question` turn the model answers with `{"intent": ..., "refs":
 | `findings` | `review` ran this turn, refs are exactly its findings (none left out, none added), and the review has findings or is `partial` | each finding with values, difference, tolerance and sources; for a partial review, each skipped check and reason |
 | `no_findings` | `review` ran this turn and is `complete` with no findings | "Review of <business> (<farm id>) complete: no findings." |
 | `values` | refs were returned this turn by `farm_facts`, `list_values` or `bank_loans` | each row with its value and sources |
+| `kyc` | `kyc_check` ran this turn and the refs are exactly its rows, so nobody is left out | the outcome, then each person with outcome, reason and sources |
 | `cannot_answer` | always, with no refs | the stop reason from state, or `missing data` or `out of scope` when the model chooses it: missing data, step limit, refused step, unknown or ambiguous applicant, no applicant, filter not understood, out of scope |
+
+When the KYC service gives no result, code ends the turn with `cannot_answer` and the reason; the model is not asked again.
 
 Filter turns are rendered by code with three more intents the model cannot choose:
 
@@ -185,6 +189,8 @@ class ChatModel(Protocol):
 | `OLLAMA_MODEL` | none | Ollama model name; required with `ollama`, never hardcoded |
 | `OLLAMA_HOST` | `http://localhost:11434` | Ollama server |
 | `MAX_STEPS` | `6` | tool steps per turn |
+| `KYC_URL` | none | the KYC service; without it the tool, its intent and its prompt lines do not exist, and the assistant is the one measured before |
+| `KYC_TIMEOUT` | `30` | seconds to wait for its answer |
 
 ### Allowed actions
 
@@ -197,6 +203,7 @@ class ChatModel(Protocol):
 | a value is missing | any tool, or `cannot_answer` |
 | a tool ran and an action was refused | an answer only |
 | `review` ran | `findings` with exactly its references, or `no_findings`, whichever the review allows; or `cannot_answer` |
+| `kyc_check` ran | `kyc` with exactly its references, or `cannot_answer` |
 
 A tool that already ran stays in the schema: without it the model calls every other tool instead of answering (see below). The refusal of the repeat then leaves only answers.
 
