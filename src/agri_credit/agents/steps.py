@@ -14,12 +14,14 @@ CATALOGUE = {
     "bank_loans": {},
     "review": {},
 }
+KYC_CATALOGUE = {**CATALOGUE, "kyc_check": {}}  # when a KYC service is configured
 MODEL_INTENTS = ("findings", "no_findings", "values", "cannot_answer")
+KYC_INTENTS = (*MODEL_INTENTS, "kyc")
 BOUND = "the applicant is bound by the conversation"
 BINDING_PARAMS = {"farm_id", "farm", "pack", "applicant", "business_name"}
 
 
-def allowed_actions(turn: dict) -> dict:
+def allowed_actions(turn: dict, catalogue: dict = CATALOGUE) -> dict:
     """The JSON schema for the next action of a model with structured output, so that it can only
     propose a known tool or cite rows it has. `step_refusal` and `answer_refusal` still decide.
 
@@ -32,11 +34,13 @@ def allowed_actions(turn: dict) -> dict:
         return _any_of(
             _answer(intent or "no_findings", {"const": review["refs"]}), _answer("cannot_answer")
         )
+    if turn["kyc"] is not None:
+        return _any_of(_answer("kyc", {"const": turn["kyc"]["refs"]}), _answer("cannot_answer"))
     actions = []
     if not (turn["ran"] and turn["refusals"]):
         actions = [
             _object(tool={"const": tool}, params=_object(**params))
-            for tool, schema in CATALOGUE.items()
+            for tool, schema in catalogue.items()
             for params in _params(schema)
         ]
     if refs and not missing:
@@ -82,18 +86,20 @@ def parse(proposal: str) -> tuple[str, dict] | None:
     return None
 
 
-def step_refusal(step: dict, bound: bool, ran: list[dict]) -> str | None:
+def step_refusal(
+    step: dict, bound: bool, ran: list[dict], catalogue: dict = CATALOGUE
+) -> str | None:
     """`ran` are the tool steps that already ran this turn."""
     tool, params = step["tool"], step["params"]
     if not isinstance(tool, str):
         return "tool must be a name from the catalogue"
-    if tool not in CATALOGUE:
+    if tool not in catalogue:
         return f"unknown tool {tool!r}"
     if BINDING_PARAMS & set(params) or any(
         isinstance(v, str) and ID_PATTERN.search(v) for v in params.values()
     ):
         return BOUND
-    schema = CATALOGUE[tool]
+    schema = catalogue[tool]
     if set(params) != set(schema):
         return f"{tool} takes {sorted(schema) or 'no parameters'}, got {sorted(params)}"
     for name, allowed in schema.items():
@@ -112,7 +118,7 @@ def step_refusal(step: dict, bound: bool, ran: list[dict]) -> str | None:
 def answer_refusal(answer: dict, turn: dict, rows: dict[str, dict]) -> str | None:
     """`rows` are the current result set's rows by ref."""
     intent, refs = answer["intent"], answer["refs"]
-    if intent not in MODEL_INTENTS:
+    if intent not in KYC_INTENTS:
         return f"unknown intent {intent!r}"
     if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):
         return "refs must be a list of reference ids"
@@ -137,6 +143,11 @@ def answer_refusal(answer: dict, turn: dict, rows: dict[str, dict]) -> str | Non
             return "no_findings needs a complete review without findings this turn"
         if refs:
             return "no_findings cites no references"
+    elif intent == "kyc":
+        if turn["kyc"] is None:
+            return "kyc needs a kyc_check this turn"
+        if set(refs) != set(turn["kyc"]["refs"]):
+            return "kyc must cite exactly the rows of this turn's kyc_check"
     elif intent == "values":
         if not refs:
             return "values needs references"
