@@ -164,6 +164,17 @@ Hectares and other decimals are strings, so JSON never rounds them.
 - **Namesakes:** the generator has 192 full names, so about 15 of the 2,991 people in the full set share each name. A planted entry is therefore also listed for the target's namesakes, with `same_person` false and expected `no_match`, or `needs_review` when the entry has no birth date.
 - With 2,000 applications, 20 entries are planted; 299 people have a name like one of them and 66 are expected to need a person's attention (`match` or `needs_review`).
 
+## Templates
+
+`generate_packs.py --template NAME` writes the same facts in other documents to `seed-<seed>-NAME/`. The ground truth gives the location of every value in that template; table and column names in a location stay the standard ones.
+
+| Template | Difference |
+|---|---|
+| `standard` | none; the set that all other results use |
+| `relabelled` | other words for every heading, column and label |
+| `reordered` | tables, rows and columns in the opposite order; a total stays last |
+| `two-pages` | in each PDF, the last table with two or more rows continues on a second page with its header repeated |
+
 ## Determinism
 
 - One seed per run. All randomness comes from `random.Random`, seeded per pack from the run seed and the pack number.

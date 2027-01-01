@@ -15,23 +15,25 @@ from agri_credit.synthetic.pdf import (
     write_permit,
 )
 from agri_credit.synthetic.planting import BLOCK, plan_set, plant
+from agri_credit.synthetic.templates import STANDARD, Template
 
 GROUND_TRUTH = "ground_truth.json"
 FULL_SET = 2000  # packs
 
 
-def set_folder(seed: int, out: Path) -> Path:
-    return out / f"seed-{seed}"
+def set_folder(seed: int, out: Path, template: Template = STANDARD) -> Path:
+    suffix = "" if template is STANDARD else f"-{template.name}"
+    return out / f"seed-{seed}{suffix}"
 
 
 def pack_folder(folder: Path, pack_number: int) -> Path:
     return folder / "packs" / f"pack-{pack_number:02d}"
 
 
-def write_set(seed: int, out: Path, count: int = BLOCK) -> Path:
+def write_set(seed: int, out: Path, count: int = BLOCK, template: Template = STANDARD) -> Path:
     """Write `count` packs for `seed` under `out`, replacing the packs of an earlier run. The same
     seed and count always give the same bytes; the documents, facts and plants of a pack do not
-    depend on the count."""
+    depend on the count. Every template states the same facts."""
     if count < 1 or count % BLOCK:
         raise ValueError(f"the number of packs must be a positive multiple of {BLOCK}")
     farms = [generate_farm(seed, number) for number in range(1, count + 1)]
@@ -41,7 +43,7 @@ def write_set(seed: int, out: Path, count: int = BLOCK) -> Path:
             zip(farms, plan_set(seed, farms), strict=True), start=1
         )
     ]
-    folder = set_folder(seed, out)
+    folder = set_folder(seed, out, template)
     if (folder / "packs").exists():
         shutil.rmtree(folder / "packs")  # an error stops the run: a pack left behind is not in it
     folder.mkdir(parents=True, exist_ok=True)
@@ -57,12 +59,12 @@ def write_set(seed: int, out: Path, count: int = BLOCK) -> Path:
         farm, farm_id = pack.stated, pack.stated.farm_id
         truth = ground_truth(pack.facts, seed, number)
         truth["stated"] = [
-            *write_application_form(farm, pack.form, documents),
-            *write_permit(farm, documents),
-            *write_machinery_list(farm, documents),
-            *write_balance_sheet(farm, documents),
-            *write_parcel_list(farm, documents),
-            *write_animal_register(farm, documents),
+            *write_application_form(farm, pack.form, documents, template),
+            *write_permit(farm, documents, template),
+            *write_machinery_list(farm, documents, template),
+            *write_balance_sheet(farm, documents, template),
+            *write_parcel_list(farm, documents, template),
+            *write_animal_register(farm, documents, template),
             *bank[farm_id],
             *register[farm_id],
             *sanctions[farm_id],
