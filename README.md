@@ -69,7 +69,7 @@ Every number comes from generated data with seed 42. The model is `qwen3:8b-q4_K
 | What | Result | Run |
 |---|---|---|
 | Values read from 12,000 documents | 108,180 of 108,180 correct | [report](https://github.com/miraccanince/agri-credit-assistant/pull/76) |
-| Planted mismatches found by the rules | 3,600 of 3,600, no false alarm among 1,628 near-misses | [report](https://github.com/miraccanince/agri-credit-assistant/pull/76) |
+| Planted mismatches found by the rules | 3,600 of 3,600, no false alarm; the ground truth holds 1,628 near-misses | [report](https://github.com/miraccanince/agri-credit-assistant/pull/76) |
 | Three other document layouts, 200 applications each | all 10,896 values per layout correct; before the extraction was extended, two of the three were rejected | [report](https://github.com/miraccanince/agri-credit-assistant/pull/86) |
 | Questions the assistant was not tuned on | 90 of 102 correct | [report](https://github.com/miraccanince/agri-credit-assistant/pull/83) |
 | People checked against the sanctions list | 2,990 of 2,991 correct, nobody missed, one false alarm | [report](https://github.com/miraccanince/agri-credit-assistant/pull/84) |
