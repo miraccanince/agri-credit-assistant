@@ -120,7 +120,7 @@ def _number(row: dict) -> Decimal | None:
     elif row["kind"] == "loan":
         value = data["principal_eur"]
     else:
-        value = data["value"]
+        value = data.get("value")  # a person has none
     try:
         return Decimal(str(value))
     except InvalidOperation:

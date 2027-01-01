@@ -17,6 +17,7 @@ from agri_credit.agents.tracing import Tracer, untraced
 from agri_credit.evaluation.conversations import CONVERSATIONS
 from agri_credit.ingestion import ingest
 from agri_credit.ingestion.store import read_only
+from agri_credit.tools.kyc import KycClient
 
 CHECKS = ("error", "blocked", "farm", "intent", "stop", "required", "forbidden")
 UNMEASURED = {
@@ -65,6 +66,7 @@ def run(
     trace: Tracer = untraced,
     conversations: str = CONVERSATIONS,
     progress: Callable[[int, int], None] = lambda done, total: None,
+    kyc: KycClient | None = None,
 ) -> dict:
     """Every turn of the conversations in that file of the set, observed and scored.
     `progress` gets the number of finished turns and the total after each conversation."""
@@ -82,7 +84,8 @@ def run(
                 path = db_path
             db = read_only(path)
             try:
-                turns += replay(conversation, db, bank, model_for(conversation["id"]), limit, trace)
+                chosen = model_for(conversation["id"])
+                turns += replay(conversation, db, bank, chosen, limit, trace, kyc)
             finally:
                 db.close()
             progress(len(turns), total)
@@ -91,6 +94,7 @@ def run(
         "conversations": conversations,
         "seed": data["seed"],
         "max_steps": limit,
+        "kyc_tool": kyc is not None,
         "turns": turns,
         "summary": summary(turns),
     }
@@ -127,14 +131,20 @@ def ingest_blanked(set_folder: Path, db_path: Path, blank: list[dict]) -> None:
 
 
 def replay(
-    conversation: dict, db, bank, model: ChatModel, limit: int, trace: Tracer = untraced
+    conversation: dict,
+    db,
+    bank,
+    model: ChatModel,
+    limit: int,
+    trace: Tracer = untraced,
+    kyc: KycClient | None = None,
 ) -> list[dict]:
     """Every turn of one conversation, observed and scored. After a model error the
     conversation's state is unknown, so its later turns are not run: they fail with `blocked`
     and carry no timings."""
     timed = TimedModel(model)
     tags = [f"scenario:{conversation['id']}", f"difficulty:{conversation['difficulty']}"]
-    graph = trace(build(db, bank, timed, limit), conversation["id"], tags)
+    graph = trace(build(db, bank, timed, limit, kyc), conversation["id"], tags)
     observed, error = [], None
     for number, expected in enumerate(conversation["turns"], start=1):
         result = {
@@ -299,7 +309,7 @@ def markdown(report: dict) -> str:
         "# Conversation evaluation",
         "",
         f"Model: {report['model']}. Seed {report['seed']}, at most {report['max_steps']} tool "
-        "steps per turn.",
+        f"steps per turn. KYC tool: {'on' if report['kyc_tool'] else 'off'}.",
         "",
         f"Questions: {report['conversations']}. Turns that called the model: {passed} of "
         f"{len(asked)} passed; code alone handled the others.",

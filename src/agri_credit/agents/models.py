@@ -71,6 +71,17 @@ How to choose:
 - `rows` holds what the message asks: answer now.
 When `refusal` is set, your previous action was refused for that reason."""
 
+# The prompt when the KYC tool is in the catalogue: each addition stands in the list it belongs to.
+# Put at the end instead, they made the model decline questions about the form.
+KYC_TOOL = """- kyc_check {}: the people who own or run the business, each checked against the
+  sanctions list (KYC)
+"""
+KYC_INTENT = """- kyc: cite every ref of kyc_check
+"""
+KYC_SYSTEM_PROMPT = SYSTEM_PROMPT.replace("Intents:\n", f"{KYC_TOOL}Intents:\n").replace(
+    "- cannot_answer: refs []", f"{KYC_INTENT}- cannot_answer: refs []"
+)
+
 
 class OllamaModel:
     """A local model through Ollama's `/api/chat` with structured output, via the standard
@@ -80,10 +91,11 @@ class OllamaModel:
         self.model, self.host, self.timeout = model, host.rstrip("/"), timeout
 
     def next_action(self, context: dict, allowed: dict) -> str:
+        prompt = KYC_SYSTEM_PROMPT if "kyc_check" in context.get("tools", ()) else SYSTEM_PROMPT
         body = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "system", "content": prompt},
                 {"role": "user", "content": json.dumps(context)},
             ],
             "format": allowed,
