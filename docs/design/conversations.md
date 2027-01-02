@@ -87,7 +87,7 @@ Limits: the same person wrote the questions and the assistant; switch and filter
 
 ### Result of set 2, unseen
 
-`qwen3:8b-q4_K_M`, code `850aec8`, one run, 9 minutes ([report](https://github.com/miraccanince/agri-credit-assistant/pull/83)): **90 of 102** turns passed (88.2%). Of the 92 turns that called the model, 80 passed. The set 1 column is its unseen result before the change; the questions differ.
+`qwen3:8b-q4_K_M`, code `2416c4d`, one run, 9 minutes ([report](https://github.com/miraccanince/agri-credit-assistant/pull/83)): **90 of 102** turns passed (88.2%). Of the 92 turns that called the model, 80 passed. The set 1 column is its unseen result before the change; the questions differ.
 
 | Question | Set 1, before | Set 2, after | What still goes wrong in set 2 |
 |---|---|---|---|
@@ -102,7 +102,7 @@ Limits: the same person wrote the questions and the assistant; switch and filter
 
 ### Result of set 1, unseen
 
-`qwen3:8b-q4_K_M`, code `1705a2b`, one run, 24 minutes ([report](https://github.com/miraccanince/agri-credit-assistant/pull/81)): **71 of 102** turns passed (69.6%), against 30 of 33 on the tuning set. Of the 90 turns that called the model, 62 passed.
+`qwen3:8b-q4_K_M`, code `ed610cb`, one run, 24 minutes ([report](https://github.com/miraccanince/agri-credit-assistant/pull/81)): **71 of 102** turns passed (69.6%), against 30 of 33 on the tuning set. Of the 90 turns that called the model, 62 passed.
 
 | Question | Passed | What goes wrong |
 |---|---|---|

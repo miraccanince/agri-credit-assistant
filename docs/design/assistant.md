@@ -209,7 +209,7 @@ A tool that already ran stays in the schema: without it the model calls every ot
 
 ## Repeated tool calls
 
-The first measured run (`qwen3:8b-q4_K_M`, code `858c3ff`) had 9 failed turns; 5 ended at the step limit. The report counts tool steps but does not record which tools ran, so repeated calls are the assumed cause, not a measured one; with repeats refused, no turn reached the limit. Two changes:
+The first measured run (`qwen3:8b-q4_K_M`, code `0076a8f`) had 9 failed turns; 5 ended at the step limit. The report counts tool steps but does not record which tools ran, so repeated calls are the assumed cause, not a measured one; with repeats refused, no turn reached the limit. Two changes:
 
 - code refuses a tool that already ran this turn with the same parameters, and the reason tells the model to answer from the rows it has;
 - the prompt says when to answer after a value lookup, as it already did for a review.
@@ -250,7 +250,7 @@ Same model, settings and machine, one run each ([reports](https://github.com/mir
 
 - The first version was worse on some turns that passed before: it declined free questions such as "Did you find any inconsistencies?" and answered "switch to <applicant>" with values. The final version changes only the prompt.
 - Still worse than before on set 1: "Did you find any inconsistencies?" and "Do the documents agree with each other?" passed at first and are now declined. "And the total area in the parcel list?" now gets the single parcels without the total.
-- After the run on set 2 only the negation row of [farm binding](#farm-binding) became stricter, after a review. All 237 messages of the three sets bind the same applicant as in the measured version (`850aec8`), and the model's input is unchanged, so they were not run again. Failures there: [result of set 2](conversations.md#result-of-set-2-unseen).
+- After the run on set 2 only the negation row of [farm binding](#farm-binding) became stricter, after a review. All 237 messages of the three sets bind the same applicant as in the measured version (`2416c4d`), and the model's input is unchanged, so they were not run again. Failures there: [result of set 2](conversations.md#result-of-set-2-unseen).
 
 ## Traces
 

@@ -10,7 +10,7 @@ Use `qwen3:8b-q4_K_M`. It passed 24 of 33 turns against 16 of 33 for `qwen3:4b-q
 
 | | |
 |---|---|
-| Code | `858c3ff` (main after #52) |
+| Code | `0076a8f` (main after #52) |
 | Set | seed 42, `conversations.json` from `generate_conversations.py`, store from `ingest_packs.py` |
 | Settings | `MAX_STEPS=6`; Ollama 0.40.13, temperature 0, thinking off, structured output |
 | Models | `qwen3:8b-q4_K_M` (ID `500a1f067a9f`, 5.2 GB); `qwen3:4b-q4_K_M` (ID `2bfd38a7daaf`, 2.6 GB) |
